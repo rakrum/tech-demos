@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Zeg het, print het · Tech demo 21</title>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  } }
+  </script>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2333; --muted:#5d6577; --accent:#4f6bff; --line:#e3e6ef; --err:#c0392b; --warn:#b5651d; --ok:#1e8e4e; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+    h1 { font-size:1.6rem; margin:0 0 4px; }
+    h2 { font-size:1.05rem; margin:0; padding:12px 14px; border-bottom:1px solid var(--line); }
+    .sub { color:var(--muted); margin:0 0 16px; line-height:1.45; }
+    .layout { display:grid; grid-template-columns:minmax(280px,390px) 1fr; gap:16px; align-items:start; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 2px 10px rgba(20,30,60,.05); margin-bottom:16px; }
+    .pad { padding:12px 14px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .fields { display:grid; gap:11px; font-size:.92rem; }
+    .fields label { display:flex; flex-direction:column; gap:3px; }
+    .fields .lab { display:flex; justify-content:space-between; gap:8px; }
+    .fields .lab b { font-weight:600; color:var(--ink); }
+    input[type=range] { width:100%; accent-color:var(--accent); }
+    input[type=checkbox] { accent-color:var(--accent); }
+    label.row { flex-direction:row !important; align-items:center; gap:8px; }
+    .hint { color:var(--muted); font-size:.82rem; }
+    .btn { white-space:nowrap; display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:8px 12px; font-size:.95rem; cursor:pointer; }
+    .btn:hover:not(:disabled) { border-color:var(--accent); }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .seg { display:flex; flex-wrap:wrap; gap:6px; }
+    .seg button { border:1px solid var(--line); background:#fff; padding:6px 10px; font-size:.9rem; cursor:pointer; color:var(--ink); border-radius:10px; }
+    .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .say { display:flex; gap:8px; }
+    .say input { flex:1; min-width:0; font-size:1.05rem; padding:10px 12px; border:1px solid var(--line); border-radius:12px; }
+    .say input:focus { outline:2px solid rgba(79,107,255,.35); border-color:var(--accent); }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .chips button { border:1px solid var(--line); background:#fbfbfe; border-radius:999px; padding:5px 10px; font-size:.84rem; cursor:pointer; color:var(--ink); }
+    .chips button:hover { border-color:var(--accent); color:var(--accent); }
+    .read { margin-top:12px; font-size:.9rem; line-height:1.7; }
+    .tag { display:inline-block; border-radius:8px; padding:1px 8px; margin:0 4px 4px 0; font-size:.84rem; background:#eef1ff; color:#2f3f9e; }
+    .tag.obj { background:var(--accent); color:#fff; font-weight:600; }
+    .tag.num { background:#e7f6ee; color:#17663a; }
+    .tag.size { background:#fff3e3; color:#8a4b0c; }
+    .tag q { color:var(--muted); font-size:.78rem; quotes:none; }
+    .tag.obj q { color:#dfe4ff; }
+    .miss { color:var(--muted); font-size:.84rem; margin-top:2px; }
+    .viewer { position:relative; height:min(58vh,520px); background:linear-gradient(#f3efe6,#e3ddd0); }
+    .viewer canvas { display:block; width:100%; height:100%; touch-action:none; }
+    .viewer .vhint { position:absolute; left:10px; bottom:8px; font-size:.78rem; color:var(--muted); pointer-events:none; }
+    .viewer .busy { position:absolute; right:10px; top:8px; font-size:.8rem; color:var(--muted); display:none; }
+    .info { font-size:.9rem; color:var(--muted); padding:10px 14px; border-top:1px solid var(--line); line-height:1.55; }
+    ul.checks { list-style:none; padding:0; margin:0; font-size:.92rem; line-height:1.45; }
+    ul.checks li { padding:6px 0 6px 28px; position:relative; border-bottom:1px dashed var(--line); }
+    ul.checks li:last-child { border-bottom:0; }
+    ul.checks li::before { position:absolute; left:2px; top:5px; font-size:1rem; }
+    ul.checks li.ok::before { content:"✔"; color:var(--ok); }
+    ul.checks li.warn::before { content:"⚠"; color:var(--warn); }
+    ul.checks li.err::before { content:"✖"; color:var(--err); }
+    ul.checks li.tip::before { content:"💡"; font-size:.9rem; }
+    ul.checks li.err { color:var(--err); }
+    .verdict { font-weight:600; margin:0 0 6px; }
+    .verdict.ok { color:var(--ok); } .verdict.err { color:var(--err); } .verdict.warn { color:var(--warn); }
+    .status { font-size:.9rem; color:var(--muted); margin:8px 0 0; min-height:1.2em; }
+    .status.err { color:var(--err); }
+    select, input[type=number] { font-size:.95rem; padding:6px 8px; border:1px solid var(--line); border-radius:10px; }
+    input[type=number] { width:70px; }
+    details summary { cursor:pointer; padding:12px 14px; font-weight:600; }
+    ul.help { color:var(--muted); font-size:.88rem; padding-left:18px; margin:8px 0 0; line-height:1.5; }
+    footer { margin-top:8px; font-size:.8rem; color:var(--muted); line-height:1.5; }
+    a { color:var(--accent); }
+    @media (max-width:860px) { .layout { grid-template-columns:1fr; } .viewer { height:44vh; min-height:280px; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Zeg het, print het</h1>
+  <p class="sub">Typ in gewone woorden wat je wilt maken, zoals <i>hoge gegroefde vaas van 20 cm</i> of <i>plantenpot met afvoer en voetje</i>. De demo leest je woorden (zonder AI, alles in je eigen browser), maakt de vorm en controleert of hij goed te printen is. Daarna stel je alles bij met schuifjes. Je krijgt een <b>3MF/STL voor de Snapmaker U1</b> en een <b>SVG op ware grootte</b> voor een bijpassende onderzetter op de xTool.</p>
+  <div class="layout">
+    <div>
+      <div class="card">
+        <h2>1. Zeg wat je wilt maken</h2>
+        <div class="pad">
+          <form class="say" id="sayForm" autocomplete="off">
+            <input type="text" id="say" value="kerst waxinelichthouder ster met 6 punten 30 graden gedraaid" spellcheck="false" aria-label="Wat wil je maken?">
+            <button class="btn primary" type="submit">Maak het</button>
+          </form>
+          <div class="chips" id="presets">
+            <button type="button" data-t="kerst waxinelichthouder ster met 6 punten 30 graden gedraaid">🎄 Kerst-waxinelichthouder</button>
+            <button type="button" data-t="ster vaasje van 15 cm">⭐ Ster-vaasje</button>
+            <button type="button" data-t="cadeaubakje met deksel 8 x 8 x 5 cm">🎁 Cadeaubakje met deksel</button>
+            <button type="button" data-t="kerstboom vaasje 18 cm">🎄 Kerstboom-vaasje</button>
+            <button type="button" data-t="cadeaudoosje in hartvorm met deksel">❤ Hartjesdoosje</button>
+            <button type="button" data-t="kersthanger ster met gat 7 cm">❄ Kersthanger</button>
+            <button type="button" data-t="hoge gegroefde vaas van 20 cm">Hoge gegroefde vaas</button>
+            <button type="button" data-t="plantenpot met afvoer en voetje">🌿 Plantenpot met afvoer</button>
+            <button type="button" data-t="schaaltje in bloemvorm">🌸 Bloemschaaltje</button>
+            <button type="button" data-t="mok met oor">☕ Mok met oor</button>
+            <button type="button" data-t="gedraaide vaas met 6 kanten">Gedraaide zeskantvaas</button>
+            <button type="button" data-t="bakje 12 x 8 x 4 cm met 3 vakken">Bakje met vakken</button>
+            <button type="button" data-t="zeshoekige onderzetter 10 cm">Zeshoek-onderzetter</button>
+          </div>
+          <div class="read" id="read"></div>
+          <p class="status" id="status">Laden…</p>
+        </div>
+      </div>
+      <div class="card">
+        <h2>2. Bijstellen</h2>
+        <div class="pad"><div class="fields" id="fields"></div></div>
+      </div>
+      <div class="card">
+        <details>
+          <summary>3. Printer (standaard Snapmaker U1)</summary>
+          <div class="pad"><div class="bar">
+            Bed <input type="number" id="bedX" value="270" min="50" max="1000"> × <input type="number" id="bedY" value="270" min="50" max="1000"> × <input type="number" id="bedZ" value="270" min="50" max="1000"> mm
+          </div><p class="hint">De Snapmaker U1 heeft 270 × 270 × 270 mm. Heb je een andere printer, vul dan zijn maat in.</p></div>
+        </details>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>4. Voorbeeld in 3D</h2>
+        <div class="pad" style="padding-bottom:0"><div class="seg" id="view">
+          <button type="button" data-v="tafel" class="on">Op tafel</button>
+          <button type="button" data-v="bed">Printbed</button>
+          <button type="button" data-v="snijden">Onderzetter (SVG)</button>
+        </div></div>
+        <div class="viewer" id="viewer" style="margin-top:10px">
+          <span class="busy" id="busy">rekenen…</span>
+          <span class="vhint">Draai met je vinger of muis · knijp of scroll om te zoomen</span>
+          <div id="svgView" hidden style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#fff;padding:16px"></div>
+        </div>
+        <div class="info" id="info">—</div>
+      </div>
+      <div class="card">
+        <h2>5. Printcontrole</h2>
+        <div class="pad"><p class="verdict" id="verdict"></p><ul class="checks" id="checks"></ul></div>
+      </div>
+      <div class="card">
+        <h2>6. Downloaden</h2>
+        <div class="pad">
+          <div class="bar" id="dls">
+            <button class="btn primary" id="dl3mf" type="button" disabled>⬇ 3MF voor de U1</button>
+            <button class="btn" id="dlStl" type="button" disabled>STL</button>
+            <span id="dlParts"></span>
+            <button class="btn" id="dlSvg" type="button" disabled>SVG voor de xTool</button>
+          </div>
+          <ul class="help">
+            <li><b>3MF</b>: elk onderdeel (bijv. bakje en deksel) is een eigen object, al naast elkaar op het bed. Open hem in Snapmaker Orca.</li>
+            <li><b>SVG</b>: op ware grootte in mm. Bij een vaas, pot of bakje is dat een <b>bijpassende onderzetter</b>: rood = snijlijn, blauw gestippeld = waar hij staat (graveren of scoren). Bij een onderzetter, label of hanger is het de vorm zelf.</li>
+            <li>PLA, 0,2 mm lagen, 2–3 wanden. Vaasjes en potten printen zonder support als de controle geen overhang meldt.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card">
+        <details>
+          <summary>Welke woorden kent hij?</summary>
+          <div class="pad hint" style="line-height:1.6">
+            <b>Dingen:</b> vaas, vaasje, knopvaas, fles, beker, mok, kopje, kom, schaal, schaaltje, plantenpot, bloempot, cactuspotje, potje, pennenbak, waxinelichthouder (kaarsenhouder, theelichthouder), kandelaar, bakje, cadeaubakje, doosje, dienblad, onderzetter, label, kersthanger, boekenlegger.<br>
+            <b>Vormen:</b> rond, vierkant, rechthoekig, zeshoekig (of <i>8 kanten</i>), ster (<i>6 punten</i>), gegroefd (<i>12 groeven</i>), bloemvorm, hartvorm, kerstboom, gedraaid (<i>30 graden gedraaid</i>), schuine rand, scheef, bol, met hals, taps, recht.<br>
+            <b>Extra's:</b> met afvoer, met voetje, met oor, met deksel, met vakken (<i>3 vakken</i>), met gat (ophanggat), dikke of dunne wand.<br>
+            <b>Maten:</b> <i>20 cm</i>, <i>15 cm hoog</i>, <i>10 cm breed</i> of <i>doorsnede 8 cm</i>, <i>12 x 8 x 4 cm</i>, <i>wand 2 mm</i>, en woorden als hoog, laag, klein, groot, breed, smal.<br>
+            Woorden die hij niet kent of (nog) niet kan, zoals tekst, kleuren of schroefdraad, laat hij zien in plaats van ze stil te negeren. Een kleine tikfout verbetert hij zelf.
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+  <footer>
+    Eigen code, geïnspireerd door <a href="https://github.com/kinglet-dev/saymake">saymake</a> van Kinglet (MIT-licentie): het idee om gewone woorden te lezen als object + kenmerken + maten, een parametrische vorm te maken en te laten zien hoe de woorden gelezen zijn. Er is geen code van saymake overgenomen; deze Nederlandse versie is opnieuw geschreven. 3D met <a href="https://github.com/elalish/manifold">Manifold</a> (Apache-2.0) en beeld met <a href="https://threejs.org">three.js</a> (MIT), geladen via jsDelivr. Er wordt niets geüpload.
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
