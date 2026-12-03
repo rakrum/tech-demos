@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Hex-splitter · Tech demo 22</title>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  } }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2333; --muted:#5d6577; --accent:#4f6bff; --line:#e3e6ef; --err:#c0392b; --warn:#b5651d; --ok:#1e8e4e; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+    h1 { font-size:1.6rem; margin:0 0 4px; }
+    h2 { font-size:1.05rem; margin:0; padding:12px 14px; border-bottom:1px solid var(--line); }
+    .sub { color:var(--muted); margin:0 0 16px; line-height:1.45; }
+    .layout { display:grid; grid-template-columns:minmax(280px,390px) 1fr; gap:16px; align-items:start; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 2px 10px rgba(20,30,60,.05); margin-bottom:16px; }
+    .pad { padding:12px 14px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .fields { display:grid; gap:11px; font-size:.92rem; }
+    .fields label { display:flex; flex-direction:column; gap:3px; }
+    .fields .lab { display:flex; justify-content:space-between; gap:8px; }
+    .fields .lab b { font-weight:600; color:var(--ink); }
+    input[type=range] { width:100%; accent-color:var(--accent); }
+    input[type=checkbox] { accent-color:var(--accent); }
+    label.row { flex-direction:row !important; align-items:center; gap:8px; }
+    .hint { color:var(--muted); font-size:.82rem; }
+    .btn { white-space:nowrap; display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:8px 12px; font-size:.95rem; cursor:pointer; }
+    .btn:hover:not(:disabled) { border-color:var(--accent); }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .seg { display:flex; flex-wrap:wrap; gap:6px; }
+    .seg button { border:1px solid var(--line); background:#fff; padding:6px 10px; font-size:.9rem; cursor:pointer; color:var(--ink); border-radius:10px; }
+    .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .say { display:flex; gap:8px; }
+    .say input { flex:1; min-width:0; font-size:1.05rem; padding:10px 12px; border:1px solid var(--line); border-radius:12px; }
+    .say input:focus { outline:2px solid rgba(79,107,255,.35); border-color:var(--accent); }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .chips button { border:1px solid var(--line); background:#fbfbfe; border-radius:999px; padding:5px 10px; font-size:.84rem; cursor:pointer; color:var(--ink); }
+    .chips button:hover { border-color:var(--accent); color:var(--accent); }
+    .read { margin-top:12px; font-size:.9rem; line-height:1.7; }
+    .tag { display:inline-block; border-radius:8px; padding:1px 8px; margin:0 4px 4px 0; font-size:.84rem; background:#eef1ff; color:#2f3f9e; }
+    .tag.obj { background:var(--accent); color:#fff; font-weight:600; }
+    .tag.num { background:#e7f6ee; color:#17663a; }
+    .tag.size { background:#fff3e3; color:#8a4b0c; }
+    .tag q { color:var(--muted); font-size:.78rem; quotes:none; }
+    .tag.obj q { color:#dfe4ff; }
+    .miss { color:var(--muted); font-size:.84rem; margin-top:2px; }
+    .viewer { position:relative; height:min(40vh,340px); background:linear-gradient(#f3efe6,#e3ddd0); }
+    .viewer canvas { display:block; width:100%; height:100%; touch-action:none; }
+    .viewer .vhint { position:absolute; left:10px; bottom:8px; font-size:.78rem; color:var(--muted); pointer-events:none; }
+    .viewer .busy { position:absolute; right:10px; top:8px; font-size:.8rem; color:var(--muted); display:none; }
+    .info { font-size:.9rem; color:var(--muted); padding:10px 14px; border-top:1px solid var(--line); line-height:1.55; }
+    ul.checks { list-style:none; padding:0; margin:0; font-size:.92rem; line-height:1.45; }
+    ul.checks li { padding:6px 0 6px 28px; position:relative; border-bottom:1px dashed var(--line); }
+    ul.checks li:last-child { border-bottom:0; }
+    ul.checks li::before { position:absolute; left:2px; top:5px; font-size:1rem; }
+    ul.checks li.ok::before { content:"✔"; color:var(--ok); }
+    ul.checks li.warn::before { content:"⚠"; color:var(--warn); }
+    ul.checks li.err::before { content:"✖"; color:var(--err); }
+    ul.checks li.tip::before { content:"💡"; font-size:.9rem; }
+    ul.checks li.err { color:var(--err); }
+    .verdict { font-weight:600; margin:0 0 6px; }
+    .verdict.ok { color:var(--ok); } .verdict.err { color:var(--err); } .verdict.warn { color:var(--warn); }
+    .status { font-size:.9rem; color:var(--muted); margin:8px 0 0; min-height:1.2em; }
+    .status.err { color:var(--err); }
+    select, input[type=number] { font-size:.95rem; padding:6px 8px; border:1px solid var(--line); border-radius:10px; }
+    input[type=number] { width:70px; }
+    details summary { cursor:pointer; padding:12px 14px; font-weight:600; }
+    ul.help { color:var(--muted); font-size:.88rem; padding-left:18px; margin:8px 0 0; line-height:1.5; }
+    footer { margin-top:8px; font-size:.8rem; color:var(--muted); line-height:1.5; }
+    a { color:var(--accent); }
+    @media (max-width:860px) { .layout { grid-template-columns:1fr; } .viewer { height:44vh; min-height:280px; } }
+    canvas.pv { display:block; max-width:100%; height:auto; margin:0 auto; touch-action:none; cursor:grab; border-radius:10px; }
+    canvas.pv.drag { cursor:grabbing; }
+    canvas.plan { display:block; max-width:100%; height:auto; margin:0 auto; border:1px solid var(--line); border-radius:8px; background:#fff; }
+    .stage { padding:12px; background:#fff; }
+    .tiles { display:flex; flex-wrap:wrap; gap:4px; max-height:200px; overflow:auto; padding:8px 14px 12px; }
+    .tiles button { border:1px solid var(--line); background:#fff; border-radius:8px; padding:3px 7px; font-size:.78rem; cursor:pointer; color:var(--ink); }
+    .tiles button:hover { border-color:var(--accent); color:var(--accent); }
+    .tiles button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .grp { margin:0; padding:0 0 4px; border:0; display:grid; gap:11px; }
+    .sec { font-size:.78rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:6px 0 -2px; }
+    .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    select, input[type=number], input[type=file] { max-width:100%; min-width:0; }
+    .fields select, .fields input[type=number] { width:100%; }
+    .two > label { min-width:0; }
+    #drop.over { outline:3px dashed var(--accent); }
+  </style>
+
+</head>
+<body>
+<main>
+  <h1>Hex-splitter</h1>
+  <p class="sub">Verdeel één foto over een muur van zeshoekige tegels. Je krijgt per tegel een <b>PNG op ware grootte</b> om te UV-printen op de xTool O1 Omni, <b>STL/3MF</b> van blanco tegels of fotolijstjes voor de Snapmaker U1, en een <b>genummerd legplan</b> zodat je weet welke tegel waar hoort. Alles gebeurt in je eigen browser; er wordt niets geüpload.</p>
+  <div class="layout">
+    <div>
+      <div class="card">
+        <h2>1. Kies je foto</h2>
+        <div class="pad fields" id="drop">
+          <div class="bar">
+            <input type="file" id="file" accept="image/*" aria-label="Foto kiezen">
+            <button class="btn" type="button" id="sample">Voorbeeldfoto</button>
+          </div>
+          <div class="hint" id="photoInfo">Sleep een foto op het voorbeeld of kies hem hierboven. Sleep in het voorbeeld om de foto te verschuiven; scrol of knijp om in te zoomen.</div>
+          <label>Foto in de muur<select id="fit"><option value="vullen">Vullen (randen worden bijgesneden)</option><option value="passen">Passend (hele foto zichtbaar)</option></select></label>
+          <label class="row" id="bgRow">Achtergrondkleur (waar de foto niet reikt) <input type="color" id="bg" value="#ffffff"></label>
+          <label><span class="lab">Zoom <b id="o-zoom"></b></span><input type="range" id="zoom" min="50" max="400" step="1" value="100"></label>
+          <div class="two">
+            <label><span class="lab">Naar rechts <b id="o-panX"></b></span><input type="range" id="panX" min="-100" max="100" step="1" value="0"></label>
+            <label><span class="lab">Omlaag <b id="o-panY"></b></span><input type="range" id="panY" min="-100" max="100" step="1" value="0"></label>
+          </div>
+          <div><button class="btn" type="button" id="resetPhoto">Foto terug in het midden</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>2. Honingraat en tegelmaat</h2>
+        <div class="pad fields">
+          <div class="two">
+            <label><span class="lab">Rijen <b id="o-rows"></b></span><input type="range" id="rows" min="1" max="20" step="1" value="4"></label>
+            <label><span class="lab">Kolommen <b id="o-cols"></b></span><input type="range" id="cols" min="1" max="20" step="1" value="5"></label>
+          </div>
+          <label>Stand van de zeshoek<select id="orient"><option value="punt">Punt boven (rijen om en om opgeschoven)</option><option value="vlak">Vlakke kant boven (kolommen om en om opgeschoven)</option></select></label>
+          <div class="two">
+            <label>Tegelmaat (mm)<input type="number" id="size" min="10" max="300" step="0.5" value="60"></label>
+            <label>Opgegeven maat is<select id="measure"><option value="vlak">vlak-tot-vlak</option><option value="hoek">hoek-tot-hoek</option></select></label>
+          </div>
+          <label><span class="lab">Voeg tussen de tegels <b id="o-gap"></b></span><input type="range" id="gap" min="0" max="5" step="0.1" value="1"></label>
+          <div class="hint"><b>Vlak-tot-vlak</b> is de afstand tussen twee evenwijdige zijden, <b>hoek-tot-hoek</b> die tussen twee tegenover elkaar liggende punten (15,5% meer bij dezelfde zeshoek). De voeg is de ruimte op de muur tussen twee tegels; de foto loopt er gewoon doorheen.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>3. Voor de UV-printer (xTool O1 Omni)</h2>
+        <div class="pad fields">
+          <label>Wat wordt bedrukt<select id="area"><option value="hele">De hele tegel (direct op de geprinte tegel)</option><option value="venster">Alleen het venster (voor een inlegtegel)</option></select></label>
+          <div class="two">
+            <label><span class="lab">Uitloop (bleed) <b id="o-bleed"></b></span><input type="range" id="bleed" min="0" max="2" step="0.1" value="0.5"></label>
+            <label>Resolutie<select id="dpi"><option value="300">300 dpi</option><option value="600">600 dpi</option></select></label>
+          </div>
+          <div class="bar">
+            <button class="btn primary" id="dlZip" type="button" disabled>Alle tegels (ZIP met PNG's)</button>
+          </div>
+          <div class="hint">Elke PNG heeft de echte afmeting in mm ingebouwd (pHYs) en is doorzichtig buiten de zeshoek.</div>
+        </div>
+        <details><summary>Eén tegel apart downloaden</summary>
+          <div class="tiles" id="tileList"></div>
+        </details>
+      </div>
+      <div class="card">
+        <h2>4. Voor de 3D-printer (Snapmaker U1)</h2>
+        <div class="pad fields">
+          <div class="seg" id="variant"><button type="button" data-v="blanco" class="on">Blanco tegel</button><button type="button" data-v="lijst">Lijstje met opstaande rand</button></div>
+          <label><span class="lab">Dikte van de tegel <b id="o-T"></b></span><input type="range" id="T" min="1" max="10" step="0.2" value="3"></label>
+          <div id="rimBox">
+            <div class="two">
+              <label><span class="lab">Randbreedte <b id="o-rimW"></b></span><input type="range" id="rimW" min="0.8" max="10" step="0.2" value="2"></label>
+              <label><span class="lab">Randhoogte <b id="o-rimH"></b></span><input type="range" id="rimH" min="0.4" max="10" step="0.2" value="2"></label>
+            </div>
+          </div>
+          <label class="row"><input type="checkbox" id="recess"> Uitsparing voor een UV-geprinte inlegtegel</label>
+          <div id="recBox" hidden>
+            <label><span class="lab">Diepte uitsparing <b id="o-recD"></b></span><input type="range" id="recD" min="0.4" max="6" step="0.1" value="1.2"></label>
+            <label><span class="lab">Speling inlegtegel <b id="o-clr"></b></span><input type="range" id="clr" min="0" max="0.6" step="0.05" value="0.2"></label>
+            <div class="hint">De uitsparing is zo breed als het venster binnen de rand (of binnen de randbreedte bij een blanco tegel). Kies bij stap 3 "Alleen het venster" om daar de passende PNG voor te krijgen.</div>
+          </div>
+          <label>Aantal tegels op de printplaat (3MF)<input type="number" id="copies" min="1" max="200" step="1" value="1"></label>
+          <div class="bar">
+            <button class="btn primary" id="dl3mf" type="button" disabled>3MF (plaat met tegels)</button>
+            <button class="btn" id="dlStl" type="button" disabled>STL (1 tegel)</button>
+          </div>
+          <div class="hint">Bij het lijstje zijn Basis en Rand aparte onderdelen in de 3MF (twee kleuren). De STL is één dicht stuk.</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Voorbeeld op de muur</h2>
+        <div class="stage" id="stage"><canvas class="pv" id="pv" aria-label="Voorbeeld van de foto op de honingraat"></canvas></div>
+        <div class="info" id="wallInfo"></div>
+      </div>
+      <div class="card">
+        <h2>Printcontrole</h2>
+        <div class="pad"><p class="verdict" id="verdict"></p><ul class="checks" id="checks"></ul></div>
+      </div>
+      <div class="card">
+        <h2>Legplan</h2>
+        <div class="pad fields">
+          <div class="bar">
+            <label class="row">Nummers: <select id="labels"><option value="rk">R1K1 (rij en kolom)</option><option value="nr">1, 2, 3 … (rij voor rij)</option></select></label>
+            <label class="row"><input type="checkbox" id="planPhoto" checked> Foto vaag erachter</label>
+            <button class="btn primary" id="dlPlan" type="button" disabled>Legplan downloaden (PNG)</button>
+          </div>
+        </div>
+        <div class="stage"><canvas class="plan" id="plan" aria-label="Genummerd legplan"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>De 3D-tegel</h2>
+        <div class="viewer" id="viewer"><div class="vhint">Slepen om te draaien</div><div class="busy" id="busy">Bezig…</div></div>
+        <div class="info" id="tileInfo"></div>
+      </div>
+      <p class="status" id="status" role="status"></p>
+    </div>
+  </div>
+  <details class="card"><summary>Zo gebruik je de bestanden</summary>
+    <div class="pad"><ul class="help">
+      <li><b>xTool O1 Omni (UV-printen):</b> pak de ZIP uit en importeer een PNG in xTool Studio. De afmeting staat al in de PNG (300 dpi), dus laat de grootte staan. Leg je geprinte tegel op de plek, lijn hem uit en print. Uitloop (bleed) zorgt dat er geen kaal randje blijft.</li>
+      <li><b>Snapmaker U1:</b> open de 3MF in Snapmaker Orca. Alle tegels staan op één plaat van 270 × 270 mm; bij het lijstje zijn Basis en Rand aparte onderdelen die je een eigen filament kunt geven. Past de muur niet op één plaat, print dan meerdere platen.</li>
+      <li><b>Ophangen:</b> volg het legplan: R1K1 is linksboven, de nummers lopen rij voor rij.</li>
+    </ul></div>
+  </details>
+  <footer>Inspiratie: <a href="https://github.com/ventus34/hex_splitter">HexSplitter</a> van ventus34 (zonder licentie, dus er is niets van overgenomen; dit is eigen code). Gebruikt <a href="https://github.com/elalish/manifold">Manifold</a> 3.5.4 (3D), <a href="https://stuk.github.io/jszip/">JSZip</a> 3.10.1 (ZIP) en <a href="https://threejs.org/">three.js</a> (3D-voorbeeld), alle drie van jsDelivr.</footer>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
