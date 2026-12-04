@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Lenticulair · Tech demo 23</title>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  } }
+  </script>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2333; --muted:#5d6577; --accent:#4f6bff; --line:#e3e6ef; --err:#c0392b; --warn:#b5651d; --ok:#1e8e4e; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+    h1 { font-size:1.6rem; margin:0 0 4px; }
+    h2 { font-size:1.05rem; margin:0; padding:12px 14px; border-bottom:1px solid var(--line); }
+    .sub { color:var(--muted); margin:0 0 12px; line-height:1.45; }
+    .buy { background:#fff7e6; border:1px solid #f1d9a6; color:#6b4a0b; border-radius:12px; padding:10px 14px; margin:0 0 16px; font-size:.92rem; line-height:1.45; }
+    .layout { display:grid; grid-template-columns:minmax(280px,400px) 1fr; gap:16px; align-items:start; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 2px 10px rgba(20,30,60,.05); margin-bottom:16px; }
+    .pad { padding:12px 14px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .fields { display:grid; gap:11px; font-size:.92rem; }
+    .fields label { display:flex; flex-direction:column; gap:3px; }
+    .fields .lab { display:flex; justify-content:space-between; gap:8px; }
+    .fields .lab b { font-weight:600; }
+    input[type=range] { width:100%; accent-color:var(--accent); }
+    label.row { flex-direction:row !important; align-items:center; gap:8px; }
+    .hint { color:var(--muted); font-size:.82rem; line-height:1.4; }
+    .btn { white-space:nowrap; display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:8px 12px; font-size:.95rem; cursor:pointer; font-family:inherit; }
+    .btn:hover:not(:disabled) { border-color:var(--accent); }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    select, input[type=number] { font-size:.95rem; padding:6px 8px; border:1px solid var(--line); border-radius:10px; max-width:100%; min-width:0; font-family:inherit; }
+    .fields select, .fields input[type=number] { width:100%; }
+    .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .two > label { min-width:0; }
+    .sec { font-size:.78rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:6px 0 -2px; }
+    .slots { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:12px 14px 4px; }
+    .slot { position:relative; border:2px dashed var(--line); border-radius:12px; padding:6px; text-align:center; font-size:.8rem; background:#fbfbfe; min-width:0; }
+    .slot.act { border-color:var(--accent); }
+    .slot.over { background:#eef1ff; border-color:var(--accent); }
+    .slot.full { border-style:solid; }
+    .slot .ph { position:relative; display:block; aspect-ratio:3/4; width:100%; border-radius:8px; background:#eef0f6; overflow:hidden; cursor:pointer; }
+    .slot canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; }
+    .slot .empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; color:var(--muted); padding:6px; line-height:1.25; }
+    .slot .empty b { font-size:1.5rem; color:var(--accent); }
+    .filein { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+    .slot h3 { margin:4px 0 2px; font-size:.82rem; }
+    .slot input[type=range] { margin:2px 0; }
+    .slot .mini { display:flex; justify-content:center; gap:4px; flex-wrap:wrap; }
+    .slot .mini .btn { padding:4px 8px; font-size:.78rem; }
+    .msg { margin:8px 14px 12px; font-size:.88rem; min-height:1.2em; }
+    .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
+    ul.checks { list-style:none; padding:0; margin:0; font-size:.92rem; line-height:1.45; }
+    ul.checks li { padding:6px 0 6px 28px; position:relative; border-bottom:1px dashed var(--line); }
+    ul.checks li:last-child { border-bottom:0; }
+    ul.checks li::before { position:absolute; left:2px; top:5px; font-size:1rem; }
+    ul.checks li.ok::before { content:"✔"; color:var(--ok); }
+    ul.checks li.warn::before { content:"⚠"; color:var(--warn); }
+    ul.checks li.err::before { content:"✖"; color:var(--err); }
+    ul.checks li.tip::before { content:"💡"; font-size:.9rem; }
+    ul.checks li.err { color:var(--err); }
+    .stage { padding:12px; background:#fff; text-align:center; }
+    canvas#sim { display:block; max-width:100%; height:auto; margin:0 auto; border-radius:8px; border:1px solid var(--line); background:#eee; touch-action:none; cursor:ew-resize; }
+    canvas#loep { display:block; width:100%; max-width:720px; height:auto; margin:6px auto 0; image-rendering:pixelated; border:1px solid var(--line); border-radius:8px; background:#eee; }
+    canvas#testprev { display:block; max-width:100%; height:auto; margin:0 auto; border:1px solid var(--line); border-radius:8px; background:#fff; }
+    .viewer { position:relative; height:min(40vh,340px); background:linear-gradient(#f3efe6,#e3ddd0); }
+    .viewer canvas { display:block; width:100%; height:100%; touch-action:none; }
+    .viewer .vhint { position:absolute; left:10px; bottom:8px; font-size:.78rem; color:var(--muted); pointer-events:none; }
+    .info { font-size:.9rem; color:var(--muted); padding:10px 14px; border-top:1px solid var(--line); line-height:1.55; }
+    .seeing { font-weight:600; margin:8px 0 0; }
+    ul.help { color:var(--muted); font-size:.9rem; padding-left:18px; margin:6px 0 0; line-height:1.55; }
+    details summary { cursor:pointer; padding:12px 14px; font-weight:600; }
+    footer { margin-top:8px; font-size:.8rem; color:var(--muted); line-height:1.5; }
+    a { color:var(--accent); }
+    @media (max-width:860px) { .layout { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Lenticulair</h1>
+  <p class="sub">Maak een kaartje dat van beeld wisselt als je het kantelt (flip van 2 of 3 foto's). Je krijgt een <b>PNG op ware grootte</b> om te UV-printen op de xTool O1 Omni, een <b>testplaat om de lens te ijken</b> en een <b>kaartstandaard</b> (STL/3MF) voor de Snapmaker U1. Alles gebeurt in je eigen browser; er wordt niets geüpload.</p>
+  <div class="buy"><b>Let op:</b> de lenticulaire lensvellen moet je er zelf bij kopen (bijvoorbeeld 50, 60 of 75 LPI, 0,4–1,5 mm dik). Vraag de verkoper naar de exacte LPI en de dikte; je ijkt de LPI hieronder met de testplaat.</div>
+  <div class="layout">
+    <div>
+      <div class="card">
+        <h2>1. Kies 2 of 3 foto's</h2>
+        <div class="slots" id="slots"></div>
+        <div class="pad fields" style="padding-top:6px">
+          <div class="bar">
+            <label class="btn" for="fileMulti">Kies 2 of 3 foto's tegelijk</label>
+            <input class="filein" type="file" id="fileMulti" accept="image/*,.heic,.heif" multiple>
+            <button class="btn" type="button" id="sample">Voorbeeldfoto's</button>
+          </div>
+          <div class="hint">Tik of klik op een vak, sleep foto's erin of plak met Ctrl/⌘+V. Sleep in het vak om het beeld te verschuiven en gebruik de schuif om in te zoomen. Grote foto's worden automatisch verkleind; de draaiing uit de camera (EXIF) wordt overgenomen. HEIC werkt in Safari en wordt anders omgezet.</div>
+        </div>
+        <div class="msg" id="msg"></div>
+      </div>
+      <div class="card">
+        <h2>2. Lens, printer en kaart</h2>
+        <div class="pad fields">
+          <div class="two">
+            <label>Lens (LPI)<select id="lpiSel"><option>40</option><option>50</option><option selected>60</option><option>75</option><option>100</option><option value="eigen">Eigen waarde…</option></select></label>
+            <label id="lpiCustomRow" hidden>Eigen LPI<input type="number" id="lpiCustom" min="10" max="200" step="0.01" value="60"></label>
+          </div>
+          <label>Printresolutie<select id="dpi"><option value="300">300 dpi</option><option value="360">360 dpi</option><option value="600">600 dpi</option><option value="720" selected>720 dpi (Omni, aanbevolen)</option><option value="1440">1440 dpi (Omni, fijnste richting)</option></select></label>
+          <div class="hint">De xTool O1 Omni print tot 720 × 1440 dpi. 720 dpi is dus de veilige keuze in beide richtingen; 1440 dpi levert een enorm bestand op.</div>
+          <label>Kaartformaat<select id="cardSel"><option value="63x88" selected>63 × 88 mm (speelkaart)</option><option value="54x86">54 × 86 mm (pasje)</option><option value="100x150">100 × 150 mm (ansichtkaart 10 × 15)</option><option value="105x148">105 × 148 mm (A6)</option><option value="130x180">130 × 180 mm (13 × 18)</option><option value="eigen">Eigen maat…</option></select></label>
+          <div class="two">
+            <label>Breedte (mm)<input type="number" id="cardW" min="20" max="320" step="0.5" value="63"></label>
+            <label>Hoogte (mm)<input type="number" id="cardH" min="20" max="320" step="0.5" value="88"></label>
+          </div>
+          <div><button class="btn" type="button" id="swap">⇄ Draai kaart (liggend/staand)</button></div>
+          <label>Richting van de strookjes<select id="dir"><option value="v" selected>Verticaal: flip bij links/rechts kantelen</option><option value="h">Horizontaal: flip bij omhoog/omlaag kantelen</option></select></label>
+          <label>Hoe print je?<select id="mirror"><option value="1" selected>Direct op de achterkant van de lens (gespiegeld)</option><option value="0">Los geprint en achter de lens gelamineerd (niet gespiegeld)</option></select></label>
+          <label class="row"><input type="checkbox" id="reverse"> Volgorde omkeren (als de beelden in de verkeerde kijkrichting staan)</label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>3. Lens ijken met de testplaat</h2>
+        <div class="pad fields">
+          <div class="hint">Een lens heeft bijna nooit precies de LPI op het etiket, en een printer rekt of krimpt ook een beetje. Print de testplaat, leg het lensvel erop (de ribbels in dezelfde richting als de strookjes), kantel en kies het blok dat over de hele breedte egaal zwart óf egaal wit is. Bij een verkeerde LPI zie je banen. Vul de LPI van dat blok hieronder in.</div>
+          <label>Breedte van de testblokken (mm)<input type="number" id="patchLen" min="40" max="300" step="5" value="100"></label>
+          <div class="bar"><button class="btn primary" id="dlTest" type="button">Download testplaat (PNG)</button></div>
+          <label>Het beste blok was<select id="best"></select></label>
+          <div class="bar"><button class="btn" id="useBest" type="button">Gebruik deze LPI</button></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Voorbeeld: kantelen</h2>
+        <div class="stage">
+          <canvas id="sim" width="360" height="500"></canvas>
+          <label class="hint" style="display:block;margin-top:8px">Kijkhoek (of beweeg over het plaatje)<input type="range" id="view" min="0" max="1000" value="0"></label>
+          <label class="hint row" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="auto"> Automatisch kantelen</label>
+          <div class="seeing" id="seeing"></div>
+          <div class="hint" style="margin-top:6px">Dit is een simulatie: een echte lens wisselt tussen de beelden afhankelijk van lensvorm en dikte.</div>
+        </div>
+        <div class="info"><b>Zo ziet het geprinte bestand eruit</b> (stukje van 160 × 80 pixels op ware resolutie, uitvergroot, zonder lens):
+          <canvas id="loep" width="160" height="80"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Controle</h2>
+        <div class="pad"><ul class="checks" id="checks"></ul></div>
+      </div>
+      <div class="card">
+        <h2>Voor de UV-printer (xTool O1 Omni)</h2>
+        <div class="pad fields">
+          <div class="bar"><button class="btn primary" id="dlPng" type="button" disabled>Download geweven PNG (ware grootte)</button><span class="hint" id="prog"></span></div>
+          <div class="hint">De afmeting staat in het bestand (pHYs). Zet in xTool Studio de grootte op precies de kaartmaat en schaal niet; elke afwijking verandert de steek en dus de LPI.</div>
+          <div class="stage" style="padding:6px 0 0"><canvas id="testprev" width="10" height="10"></canvas><div class="hint" id="testinfo"></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Kaartstandaard voor de Snapmaker U1</h2>
+        <div class="viewer" id="viewer"><div class="vhint">Sleep om te draaien</div></div>
+        <div class="pad fields">
+          <label><span class="lab">Kaartdikte (print + lens) <b id="o-thick"></b></span><input type="range" id="thick" min="0.5" max="2" step="0.05" value="1"></label>
+          <div class="hint">Bijvoorbeeld 0,4 mm lens + 0,6 mm bedrukt materiaal = 1,0 mm. Meet je kaart met een schuifmaat.</div>
+          <div class="two">
+            <label>Speling (mm)<input type="number" id="clear" min="0" max="0.6" step="0.05" value="0.2"></label>
+            <label>Achterover (°)<input type="number" id="tilt" min="0" max="25" step="1" value="12"></label>
+          </div>
+          <div class="two">
+            <label>Diepte gleuf (mm)<input type="number" id="depth" min="4" max="20" step="1" value="8"></label>
+            <label class="row" style="margin-top:20px"><input type="checkbox" id="notch" checked> Vingergat</label>
+          </div>
+          <div class="hint" id="standInfo"></div>
+          <div class="bar"><button class="btn primary" id="dlStl" type="button" disabled>Download STL</button><button class="btn primary" id="dl3mf" type="button" disabled>Download 3MF</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Tips: gespiegeld of niet, en uitlijnen</h2>
+        <div class="pad">
+          <ul class="help">
+            <li><b>Direct op de achterkant van de lens:</b> leg het lensvel met de ribbels naar beneden op de Omni en print op de gladde achterkant. Je kijkt er later dóór de lens naar, dus print je <b>gespiegeld</b>. Dit geeft de scherpste flip, want de inkt zit precies in het brandpunt. Zet er een dekkende witte laag achter, anders schijnt de achtergrond door (stel wit in xTool Studio in).</li>
+            <li><b>Los geprint en achter de lens gelamineerd:</b> print op papier, fotopapier of wit materiaal met de bedrukte kant naar de lens toe. Je kijkt naar de bedrukte kant, dus <b>niet gespiegeld</b>. De dikte van het materiaal tussen inkt en lens maakt het wazig; dun is beter.</li>
+            <li><b>Uitlijnen is alles:</b> de ribbels van de lens moeten precies evenwijdig lopen aan de strookjes. Een scheefstand van een halve graad geeft al banen. Print eerst de testplaat, kalibreer de LPI en lijn daarna met een rechte rand uit. Schuif de lens zijwaarts om te kiezen bij welke hoek het eerste beeld verschijnt.</li>
+            <li><b>Richting:</b> bij verticale strookjes (flip links/rechts) lopen de ribbels van boven naar beneden. Welke kant van je vel dat is, zie je door er met je nagel overheen te strijken.</li>
+            <li><b>Resolutie:</b> bij 3 beelden en 60 LPI is een strookje 1/180 inch breed. Print minstens 720 dpi (&ge; 4 pixels per strookje); bij 300 dpi is 2 beelden op 50 LPI nog net netjes.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer>Idee en inspiratie: <a href="https://github.com/AetherXRLab/aetherlens">Aetherlens</a> van AetherXRLab (MIT-licentie, © 2026 AetherXRLab); de code hier is opnieuw geschreven. Manifold 3.5.4 (Apache-2.0) en three.js 0.186.1 (MIT) worden geladen via jsDelivr. <a href="README.md">Meer in de README</a>.</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
