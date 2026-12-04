@@ -164,17 +164,120 @@ $('dl3mf').onclick = () => { if (!tile) return; try { const r = hx.threemf(); do
 $('variant').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; variant = b.dataset.v; for (const x of $('variant').children) x.classList.toggle('on', x === b); update(); };
 
 // ---------- foto laden ----------
-function setImage(src, name) { img = src; iw = src.naturalWidth || src.width; ih = src.naturalHeight || src.height; photoName = name; $('photoInfo').textContent = `${name}: ${iw} × ${ih} px`; update(false); }
-function loadFile(file) {
-  if (!file || !file.type.startsWith('image/')) { setStatus('Dat is geen afbeelding. Kies een JPG, PNG of WebP.', 'err'); return; }
-  const url = URL.createObjectURL(file); const im = new Image();
-  im.onload = () => { setImage(im, file.name); URL.revokeObjectURL(url); setStatus(''); }; im.onerror = () => setStatus('Deze foto kon niet gelezen worden.', 'err'); im.src = url;
+const MAX_PIXELS = 16e6, MAX_DIM = 8192; // iOS/Safari laat canvassen boven ~16,7 MP vaak niet toe
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif|tif{1,2})$/i;
+function isHeicLike(file) { return /heic|heif/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || ''); }
+function isLikelyImage(file) {
+  if (!file) return false;
+  const t = file.type || '';
+  if (t.startsWith('image/')) return true;
+  if (!t || t === 'application/octet-stream' || t === 'application/heic') return IMAGE_EXT.test(file.name);
+  return false;
 }
-$('file').onchange = (e) => loadFile(e.target.files[0]);
-$('sample').onclick = () => { $('resetPhoto').click(); setImage(sampleImage(), 'voorbeeldfoto'); };
+async function looksLikeHeic(file) {
+  try {
+    const s = new TextDecoder('latin1').decode(await file.slice(0, 16).arrayBuffer());
+    if (s.slice(4, 8) !== 'ftyp') return false;
+    const brand = s.slice(8, 12).toLowerCase();
+    if (brand === 'avif' || brand === 'avis' || brand.startsWith('avi')) return false;
+    return /heic|heif|heix|heis|mif1|msf1/.test(brand);
+  } catch { return false; }
+}
+function decodeBitmap(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob); const im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); };
+    im.src = url;
+  });
+}
+async function decodeImage(blob) {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch { /* val terug op Image */ }
+    try { return await createImageBitmap(blob); } catch { /* val terug op Image */ }
+  }
+  return decodeBitmap(blob);
+}
+function rasterize(src) {
+  const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+  if (!w || !h) throw new Error('leeg');
+  let s = 1;
+  if (w * h > MAX_PIXELS) s = Math.min(s, Math.sqrt(MAX_PIXELS / (w * h)));
+  if (w > MAX_DIM) s = Math.min(s, MAX_DIM / w);
+  if (h > MAX_DIM) s = Math.min(s, MAX_DIM / h);
+  const cw = Math.max(1, Math.round(w * s)), ch = Math.max(1, Math.round(h * s));
+  const scaled = s < 0.999;
+  if (!scaled && src instanceof HTMLImageElement) return { src, w, h, scaled: false };
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, 0, 0, cw, ch);
+  if (src.close) try { src.close(); } catch { }
+  return { src: cv, w: cw, h: ch, scaled, origW: w, origH: h };
+}
+async function heicToBlob(file) {
+  const fn = window.heic2any;
+  if (typeof fn !== 'function') throw new Error('geen-heic2any');
+  const out = await fn({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+  return Array.isArray(out) ? out[0] : out;
+}
+function setImage(src, name) { img = src; iw = src.naturalWidth || src.width; ih = src.naturalHeight || src.height; photoName = name; $('photoInfo').textContent = `${name}: ${iw} × ${ih} px`; update(false); }
+async function loadFile(file) {
+  if (!file) return;
+  hx.loads = (hx.loads || 0) + 1;
+  if (!isLikelyImage(file) && !(await looksLikeHeic(file))) {
+    setStatus('Dat is geen afbeelding. Kies een JPG, PNG, WebP of een iPhone-foto (HEIC).', 'err');
+    return;
+  }
+  setStatus('Foto wordt geladen…');
+  let converted = false, scaled = false, origW = 0, origH = 0;
+  try {
+    let blob = file;
+    const tryDecode = async (b) => { const r = rasterize(await decodeImage(b)); scaled = r.scaled; origW = r.origW || r.w; origH = r.origH || r.h; return r.src; };
+    let src;
+    try { src = await tryDecode(blob); }
+    catch (e) {
+      const heic = isHeicLike(file) || await looksLikeHeic(file);
+      if (!heic) throw e;
+      setStatus('iPhone-foto (HEIC) wordt omgezet…');
+      blob = await heicToBlob(file); converted = true;
+      src = await tryDecode(blob);
+    }
+    // Safari kan HEIC vaak zelf lezen; als dat lukt, slaan we de omzetting over.
+    setImage(src, file.name || 'foto');
+    const bits = [];
+    if (converted) bits.push('omgezet uit HEIC');
+    if (scaled) bits.push(`verkleind van ${origW} × ${origH} px, zodat hij in het geheugen past`);
+    setStatus(`Foto geladen: ${file.name || 'foto'} (${iw} × ${ih} px)${bits.length ? ' — ' + bits.join(', ') : ''}.`);
+  } catch (e) {
+    console.warn(e);
+    if (String(e.message || e) === 'geen-heic2any' || isHeicLike(file)) {
+      setStatus('Deze iPhone-foto (HEIC) kon niet worden omgezet. Open hem in Foto’s en exporteer als JPG, of kies een andere foto.', 'err');
+    } else if ((file.size || 0) > 15e6) {
+      setStatus('Deze foto is te groot voor deze browser. Maak hem kleiner of kies een andere foto.', 'err');
+    } else {
+      setStatus('Deze foto kon niet worden gelezen. Probeer een JPG of PNG, of een iPhone-foto (HEIC).', 'err');
+    }
+  }
+}
+function openPicker() { $('file').value = ''; $('file').click(); }
+$('pick').onclick = (e) => { e.stopPropagation(); openPicker(); };
+$('photodrop').onclick = (e) => { if (e.target.closest('button, input, a')) return; openPicker(); };
+$('photodrop').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (e.target.closest('button')) return; openPicker(); } };
+$('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; loadFile(f); };
+$('sample').onclick = (e) => { e.stopPropagation(); $('resetPhoto').click(); setImage(sampleImage(), 'voorbeeldfoto'); setStatus('Voorbeeldfoto geladen.'); };
 $('resetPhoto').onclick = () => { $('zoom').value = 100; $('panX').value = 0; $('panY').value = 0; update(false); };
-const drop = $('drop'), stage = $('stage');
-for (const el of [drop, stage]) { el.ondragover = (e) => { e.preventDefault(); el.classList.add('over'); }; el.ondragleave = () => el.classList.remove('over'); el.ondrop = (e) => { e.preventDefault(); el.classList.remove('over'); loadFile(e.dataTransfer.files[0]); }; }
+function bindDrop(el) {
+  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('over'); });
+  el.addEventListener('dragleave', () => el.classList.remove('over'));
+  el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('over'); loadFile(e.dataTransfer && e.dataTransfer.files[0]); });
+}
+bindDrop($('photodrop')); bindDrop($('stage'));
+addEventListener('paste', (e) => {
+  const cd = e.clipboardData; if (!cd) return;
+  const files = [...(cd.files || [])];
+  if (!files.length && cd.items) for (const it of cd.items) { if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); } }
+  if (files.length) { e.preventDefault(); loadFile(files[0]); }
+});
 
 // ---------- slepen, zoomen en tegel kiezen op het voorbeeld ----------
 const pv = $('pv'); const ptrs = new Map(); let moved = 0, pinch0 = 0, zoom0 = 1;
@@ -202,7 +305,8 @@ hx.sample = () => $('sample').click();
 hx.tilePng = async (i) => (await tilePng(L.tiles[i])).png;
 hx.zip = async () => (await makeZip()).bytes;
 hx.plan = planPng;
-hx.P = () => P; hx.L = () => L; hx.tile = () => tile;
+hx.P = () => P; hx.L = () => L; hx.tile = () => tile; hx.imgSize = () => [iw, ih]; hx.photoName = () => photoName;
+hx.loadFile = (f) => loadFile(f);
 
 setImage(sampleImage(), 'voorbeeldfoto');
 initThree();
