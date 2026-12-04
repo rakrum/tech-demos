@@ -70,7 +70,7 @@
 <body>
 <main>
   <h1>Naam-clicker</h1>
-  <p class="sub">Maak een <b>naam-clicker</b>: elke letter is een eigen toets op een <b>MX-toetsenbordschakelaar</b>, dus elke letter klikt. Zet de letters in een <b>cirkel</b>, <b>hart</b>, <b>boog</b>, op een <b>mini-toetsenbord</b>, in een <b>huisje</b>, een <b>spelcomputer</b>, een <b>controller</b>, als <b>scrabble-tegels</b>, of op <b>één</b> of <b>twee regels</b>. Je krijgt een 3MF voor de Snapmaker U1 (voet, toetsen en letters in eigen kleuren) en losse STL's. Alles gebeurt in je eigen browser.</p>
+  <p class="sub">Maak een <b>naam-clicker</b>: elke letter is een eigen toets op een <b>MX-toetsenbordschakelaar</b>, dus elke letter klikt. Zet de letters in een <b>cirkel</b>, <b>hart</b>, <b>boog</b>, op een <b>mini-toetsenbord</b>, in een <b>huisje</b>, een <b>spelcomputer</b>, een <b>controller</b>, een <b>iPhone</b>, als <b>scrabble-tegels</b>, of op <b>één</b> of <b>twee regels</b>. Je krijgt een 3MF voor de Snapmaker U1 (voet, toetsen en letters in eigen kleuren) en losse STL's. Alles gebeurt in je eigen browser.</p>
   <div class="layout">
     <div>
       <div class="card">
@@ -96,6 +96,7 @@
             <button type="button" data-v="gameboy">👾 Spelcomputer</button>
             <button type="button" data-v="controller">🎮 Controller</button>
             <button type="button" data-v="scrabble">🔤 Scrabble-tegels</button>
+            <button type="button" data-v="iphone">📱 iPhone</button>
             <button type="button" data-v="test">🔧 Passtest</button>
           </div></div>
           <div><div class="hint" style="margin-bottom:4px">Letters</div><div class="seg" id="orient">
@@ -142,7 +143,9 @@
           <label class="row" id="centerLabel"><input type="checkbox" id="centerKey" checked> Hartjestoets in het midden (extra schakelaar)</label>
           <label class="row" id="spacebarLabel"><input type="checkbox" id="spacebar" checked> Mini-toetsenbord: vaste spatiebalk (klikt niet, eigen kleur)</label>
           <label class="row" id="fillKeysLabel"><input type="checkbox" id="fillKeys" checked> Mini-toetsenbord: onderste rij aanvullen met lege toetsen (extra schakelaars)</label>
+          <label class="row" id="fillIconsLabel"><input type="checkbox" id="fillIcons"> iPhone: laatste rij aanvullen met lege app-icoontjes (extra schakelaars)</label>
           <label class="row" id="standLabel"><input type="checkbox" id="stand" checked> Regenboog: losse standaard om rechtop te zetten</label>
+          <label class="row"><input type="checkbox" id="smooth"> <span><b>Gladde toetsen</b> (om te bedrukken met de xTool Omni): helemaal vlakke bovenkant zonder letters. Je krijgt er een printvel en een mal bij.</span></label>
           <label class="row"><input type="checkbox" id="collar" checked> Switch verbergen (kraag): een rand om elke schakelaar, de toets valt eroverheen</label>
           <label class="row"><input type="checkbox" id="pushHole"> Uitdrukgaatje onder elke schakelaar (onderkant niet meer dicht)</label>
           <div><div class="hint" style="margin-bottom:4px">Letters op de toets</div><div class="seg" id="label">
@@ -184,6 +187,7 @@
           <button type="button" data-v="druk">Ingedrukt</button>
           <button type="button" data-v="toets">Eén toets</button>
           <button type="button" data-v="plaat">Printbed</button>
+          <button type="button" data-v="mal" id="viewMal" style="display:none">Omni-mal</button>
         </div></div>
         <div class="viewer" id="viewer" style="margin-top:10px">
           <span class="busy" id="busy">rekenen…</span>
@@ -200,11 +204,29 @@
             <button class="btn" id="dlCaps" type="button" disabled>STL toetsen</button>
             <button class="btn" id="dlLetters" type="button" disabled>STL letters</button>
           </div>
+          <div id="omniBox" style="display:none; margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:12px">
+            <b>Gladde toetsen bedrukken met de xTool Omni</b>
+            <div class="bar" style="margin-top:8px">
+              <button class="btn" id="dlOmniSvg" type="button">⬇ Omni-printvel SVG</button>
+              <button class="btn" id="dlOmniPng" type="button">⬇ Omni-printvel PNG</button>
+              <select id="omniDpi" style="width:auto"><option value="600" selected>600 dpi</option><option value="720">720 dpi</option><option value="300">300 dpi</option></select>
+              <button class="btn" id="dlJig" type="button">⬇ Mal STL</button>
+              <button class="btn" id="dlJig3mf" type="button">⬇ Mal 3MF (U1)</button>
+            </div>
+            <p class="hint" id="omniInfo"></p>
+            <ul class="hint" style="line-height:1.55; padding-left:18px">
+              <li>Print de <b>mal</b> en zet alle gladde toetsen er <b>rechtop</b> in (steeltje omlaag, gladde kant boven). Alle toetsen zijn gelijk, dus elk vakje is goed.</li>
+              <li>Leg de mal in de Omni en open het <b>SVG-printvel</b> in xTool Studio. Lijn de blauwe hulplijnen (de omtrek van de mal en de vakjes) uit op de camera, en zet die laag daarna op <b>niet printen</b>. De ronde hoek linksboven is de grote ronde hoek van de mal.</li>
+              <li>De <b>PNG</b> heeft alleen de letters op een doorzichtige achtergrond, precies zo groot als de mal. De maat staat in het bestand (pHYs). Niet schalen.</li>
+              <li>Zet de toetsen na het printen in de volgorde van de naam: linksboven is de eerste letter, dan per rij van links naar rechts.</li>
+            </ul>
+          </div>
           <ul class="hint" style="line-height:1.55; padding-left:18px">
-            <li>In de 3MF is de <b>voet</b> een object op kop 1, met de versiering (spatiebalk, dak, scherm, kruisknop of hulst) als eigen deel op kop 4 (het scherm op kop 2). Elke <b>toets</b> is een eigen object met twee delen: toets (kop 2, of om en om 2 en 4) en letter (kop 3).</li>
+            <li>In de 3MF is de <b>voet</b> een object op kop 1, met de versiering (spatiebalk, dak, scherm, kruisknop, Dynamic Island, dock of hulst) als eigen deel op kop 4 (het scherm op kop 2). Elke <b>toets</b> is een eigen object met twee delen: toets (kop 2, of om en om 2 en 4) en letter (kop 3).</li>
             <li>De toetsen staan <b>met het steeltje omlaag</b> op het bed; de bolle bovenkant met de letter wordt als laatste geprint. Binnenin lopen alle plafonds spits toe (holte 45°, kruisgaatje 60°). In de 3MF staat support per onderdeel al uit; controleer in Orca dat <b>Support inschakelen</b> uit staat, anders komt er support in het kruisgaatje.</li>
             <li>Met <b>Switch verbergen (kraag)</b> valt de rok van de toets over een rand om de schakelaar. Wil je schakelaars later wisselen, zet dan de uitdrukgaatjes aan: met de kraag past een schakelaartrekker er niet meer langs.</li>
             <li><b>PLA</b>, laagdikte <b>0,2 mm</b> (de bovenste 3 lagen zijn de letter), 3 wanden, 15 % vulling.</li>
+            <li><b>Gladde toetsen</b>: de toetsen liggen al met de gladde bovenkant naar boven, helemaal vlak en evenwijdig aan het bed. Zet <b>Strijken (ironing)</b> aan, op <i>alleen bovenste oppervlak</i>, voor het gladste oppervlak. In de 3MF staat dat per toets al aan. Kijk het in Orca even na.</li>
             <li>Nodig: per letter 1 <b>MX-schakelaar</b> (bijv. blauwe = klikkend). Druk de schakelaar van boven in het vakje tot hij klikt, en druk dan de toets erop.</li>
           </ul>
         </div>

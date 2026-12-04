@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import ManifoldModule from 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.4/manifold.js';
 import opentype from 'https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.module.js';
-import { DEFAULTS, buildClicker, toSTL, to3MF, keySizes } from './geometry.js';
+import { DEFAULTS, buildClicker, toSTL, to3MF, keySizes, jigTo3MF, omniSVG } from './geometry.js';
 
 const $ = (id) => document.getElementById(id);
 const nl = (x, d = 1) => Number(x).toLocaleString('nl-NL', { minimumFractionDigits: 0, maximumFractionDigits: d });
@@ -13,7 +13,8 @@ const ROUND = ['cirkel', 'hart', 'ster', 'krans', 'wolk', 'bloem', 'controller']
 // kleuren die bij een vorm horen (T1 voet, T2 toets, T3 letter, T4 toets 2 / versiering)
 const DEFCOLS = ['#ffffff', '#f4a6c9', '#7b2d8e', '#8fd3f4'];
 const PRESETS = { krans: ['#ffffff', '#d62828', '#ffffff', '#2e8b57'], toetsenbord: ['#3a3f4b', '#f2f2f2', '#3a3f4b', '#f4a6c9'], huisje: ['#f6e7c8', '#ffffff', '#b23a48', '#b23a48'],
-  gameboy: ['#c8c8c0', '#9bbc0f', '#1f2a10', '#3c3f45'], controller: ['#3a3d46', '#ffffff', '#3a3d46', '#e63946'], scrabble: ['#a8743f', '#f2e2b8', '#222222', '#d9c08c'] };
+  gameboy: ['#c8c8c0', '#9bbc0f', '#1f2a10', '#3c3f45'], controller: ['#3a3d46', '#ffffff', '#3a3d46', '#e63946'], scrabble: ['#a8743f', '#f2e2b8', '#222222', '#d9c08c'],
+  iphone: ['#1c1c1e', '#ff375f', '#ffffff', '#0a84ff'] };
 const isRound = () => state.capStyle === 'auto' ? ROUND.includes(state.layout) : state.capStyle !== 'vierkant';
 
 function setStatus(html, cls = '') { const s = $('status'); s.innerHTML = html; s.className = 'status ' + cls; }
@@ -27,6 +28,9 @@ for (const g of ['layout', 'orient', 'capStyle', 'label', 'colors', 'view']) {
       state.preset = PRESETS[b.dataset.v] ? b.dataset.v : null;
       const cols = PRESETS[b.dataset.v] || DEFCOLS;
       ['c1', 'c2', 'c3', 'c4'].forEach((id, i) => { $(id).value = cols[i]; mats[i].color.set(cols[i]); });
+      // iPhone: app-icoontjes om en om in twee kleuren (en weer terug als je een andere vorm kiest)
+      const wantAlt = b.dataset.v === 'iphone' ? 'omenom' : (state.autoAlt ? 'gelijk' : null); state.autoAlt = b.dataset.v === 'iphone';
+      if (wantAlt) { state.colors = wantAlt; $('colors').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === wantAlt)); }
     }
     if (g === 'layout' || g === 'capStyle') { // toetsmaat passend bij ronde of vierkante toetsen
       const want = keySizes(isRound(), $('collar').checked).def; if (state.lastRound !== isRound()) { $('key').value = want; $('key').dispatchEvent(new Event('input')); } state.lastRound = isRound();
@@ -39,7 +43,7 @@ state.lastRound = true;
 const sliders = { fillet: mm, key: (v) => mm(v) + (isRound() ? ' doorsnede' : ' breed') + ' (minimaal ' + nl(keySizes(isRound(), $('collar').checked).min, 1) + ')', textH: (v) => mm(v) + ' van de hoogste tot de laagste letterpunt', spacing: mm, arc: (v) => nl(v, 0) + '°', floor: mm, rim: mm,
   cut: (v) => mm(v) + ' (standaard 14)', plateT: (v) => mm(v) + ' (standaard 1,5)', holeTol: mm, stemTol: mm };
 for (const [id, fmt] of Object.entries(sliders)) { const upd = () => { $(id + 'Val').textContent = fmt(+$(id).value); }; upd(); $(id).addEventListener('input', () => { upd(); schedule(); }); }
-for (const id of ['upper', 'loop', 'fill', 'centerKey', 'pushHole', 'stand', 'spacebar', 'fillKeys']) $(id).addEventListener('change', () => { syncOff(); schedule(); });
+for (const id of ['upper', 'loop', 'fill', 'centerKey', 'pushHole', 'stand', 'spacebar', 'fillKeys', 'fillIcons', 'smooth']) $(id).addEventListener('change', () => { syncOff(); schedule(); });
 $('collar').addEventListener('change', () => { $('key').value = keySizes(isRound(), $('collar').checked).def; $('key').dispatchEvent(new Event('input')); });
 $('name').addEventListener('input', schedule);
 for (const id of ['c1', 'c2', 'c3', 'c4']) $(id).addEventListener('input', () => { mats[+id[1] - 1].color.set($(id).value); });
@@ -47,8 +51,9 @@ function syncOff() {
   const L = state.layout;
   $('arcLabel').classList.toggle('off', L !== 'boog');
   $('fillLabel').classList.toggle('off', !['cirkel', 'hart'].includes(L)); $('centerLabel').classList.toggle('off', !['cirkel', 'hart', 'ster', 'wolk', 'bloem', 'huisje'].includes(L));
-  $('spacebarLabel').classList.toggle('off', L !== 'toetsenbord'); $('fillKeysLabel').classList.toggle('off', L !== 'toetsenbord');
+  $('spacebarLabel').classList.toggle('off', L !== 'toetsenbord'); $('fillKeysLabel').classList.toggle('off', L !== 'toetsenbord'); $('fillIconsLabel').classList.toggle('off', L !== 'iphone');
   $('standLabel').classList.toggle('off', L !== 'regenboog');
+  const sm = $('smooth').checked; $('omniBox').style.display = sm ? '' : 'none'; $('viewMal').style.display = sm ? '' : 'none'; if (!sm && state.view === 'mal') $('view').querySelector('[data-v="samen"]').click();
 }
 syncOff();
 
@@ -106,6 +111,8 @@ function show(r, refit = false) {
   const add = (m, mat) => { if (m) meshes.push(new THREE.Mesh(geomFrom(m), mat)); };
   if (state.view === 'samen' || state.view === 'onder' || state.view === 'druk') {
     add(r.base, mats[0]); for (const e of r.deco.extra || []) add(e.mesh, mats[e.ex - 1]); add(r.deco.leaves, mats[3]); add(r.deco.berries, mats[1]); add(r.switches, matSw); r.assembled.forEach((a, i) => { add(a.body, mats[alt && i % 2 ? 3 : 1]); add(a.letter, mats[2]); });
+  } else if (state.view === 'mal') {
+    if (r.omni) add(r.omni.jig, mats[0]);
   } else if (state.view === 'toets') {
     add(r.capPreview.body, mats[1]); add(r.capPreview.letter, mats[2]); add(r.capPreview.sw, matSw); add(r.capPreview.collar, mats[0]);
   } else {
@@ -126,7 +133,7 @@ function show(r, refit = false) {
 function opts() {
   const o = { name: $('name').value, layout: state.layout, orient: state.orient, capStyle: state.capStyle, label: state.label, colors: state.colors, upper: $('upper').checked };
   for (const k of ['key', 'textH', 'spacing', 'arc', 'floor', 'rim', 'fillet', 'cut', 'plateT', 'holeTol', 'stemTol']) o[k] = +$(k).value;
-  for (const k of ['loop', 'fill', 'centerKey', 'pushHole', 'stand', 'collar', 'spacebar', 'fillKeys']) o[k] = $(k).checked;
+  for (const k of ['loop', 'fill', 'centerKey', 'pushHole', 'stand', 'collar', 'spacebar', 'fillKeys', 'fillIcons', 'smooth']) o[k] = $(k).checked;
   o.press = state.view === 'druk' ? 1 : 0;
   o.sw = $('sw').value; if (o.layout === 'test') { o.loop = false; }
   return o;
@@ -157,6 +164,7 @@ async function rebuild() {
       ` <span style="opacity:.6">· ${Math.round(performance.now() - t0)} ms</span>`, ok ? 'ok' : 'err');
     for (const id of ['dl3mf', 'dlBase', 'dlCaps', 'dlLetters']) $(id).disabled = false;
     $('dlLetters').disabled = !r.plate.caps.some((c) => c.letter);
+    if (r.omni) { const O = r.omni; $('omniInfo').innerHTML = `Mal <b>${nl(O.W)} × ${nl(O.H)} × ${nl(O.T)} mm</b> met ${O.pockets.length} vakjes (${O.cols} × ${O.rows}). De bovenkant van de toetsen ligt in de mal op <b>${nl(O.capTop)} mm</b> hoogte. Printvel ${nl(O.W)} × ${nl(O.H)} mm.`; }
   } catch (e) {
     console.warn(e); cc.error = String(e.message || e);
     setStatus('Dit lukte niet: ' + cc.error, 'err');
@@ -189,6 +197,28 @@ $('dl3mf').onclick = () => result && download(cc.threemf(), fileBase() + '_U1.3m
 $('dlBase').onclick = () => result && download(cc.stl('base'), fileBase() + '-voet.stl', 'model/stl');
 $('dlCaps').onclick = () => result && download(cc.stl('caps'), fileBase() + '-toetsen.stl', 'model/stl');
 $('dlLetters').onclick = () => result && download(cc.stl('letters'), fileBase() + '-letters.stl', 'model/stl');
+// ---------- Omni: printvel (SVG/PNG op ware grootte) en mal ----------
+cc.omniSvg = (guides = true) => omniSVG(result, $('c3').value, guides);
+function setPngDpi(png, dpi) {   // pHYs-blok (pixels per meter) direct na IHDR, zodat de printsoftware de echte maat kent
+  const T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+  const crc = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const ppm = Math.round(dpi / 0.0254); const ch = new Uint8Array(21); const dv = new DataView(ch.buffer);
+  dv.setUint32(0, 9); ch.set([0x70, 0x48, 0x59, 0x73], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); ch[16] = 1; dv.setUint32(17, crc(ch.subarray(4, 17)));
+  const out = [png.subarray(0, 33), ch]; let p = 33;
+  while (p < png.length) { const len = new DataView(png.buffer, png.byteOffset + p, 4).getUint32(0); const type = String.fromCharCode(...png.subarray(p + 4, p + 8)); const end = p + 12 + len; if (type !== 'pHYs') out.push(png.subarray(p, end)); p = end; }
+  const res = new Uint8Array(out.reduce((s, a) => s + a.length, 0)); let o = 0; for (const a of out) { res.set(a, o); o += a.length; } return res;
+}
+cc.omniPng = async (dpi = 600) => {   // alleen de letters, doorzichtige achtergrond; het vel is precies zo groot als de mal
+  const O = result.omni; const k = dpi / 25.4; const cv = document.createElement('canvas');
+  cv.width = Math.round(O.W * k); cv.height = Math.round(O.H * k); const ctx = cv.getContext('2d'); ctx.fillStyle = $('c3').value;
+  ctx.beginPath(); for (const q of O.pockets) for (const poly of q.letter) { poly.forEach(([x, y], i) => { const X = x * k, Y = (O.H - y) * k; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.closePath(); }
+  ctx.fill('nonzero');
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/png')); return setPngDpi(new Uint8Array(await blob.arrayBuffer()), dpi);
+};
+$('dlOmniSvg').onclick = () => result && result.omni && download(cc.omniSvg(true), fileBase() + '-omni-printvel.svg', 'image/svg+xml');
+$('dlOmniPng').onclick = async () => result && result.omni && download(await cc.omniPng(+$('omniDpi').value), fileBase() + `-omni-printvel-${$('omniDpi').value}dpi.png`, 'image/png');
+$('dlJig').onclick = () => result && result.omni && download(toSTL([result.omni.jig], fileBase() + '-omni-mal'), fileBase() + '-omni-mal.stl', 'model/stl');
+$('dlJig3mf').onclick = () => result && result.omni && download(jigTo3MF(result, fileBase() + '-omni-mal', $('c1').value.toUpperCase()), fileBase() + '-omni-mal_U1.3mf', 'model/3mf');
 
 try {
   const [m, f] = await Promise.all([ManifoldModule(), loadFont('LiberationSans-Bold.ttf')]);

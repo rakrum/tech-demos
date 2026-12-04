@@ -5,7 +5,7 @@
 
 export const DEFAULTS = {
   name: 'Sigviënnely',
-  layout: 'cirkel',     // cirkel | hart | ster | krans | wolk | bloem | boog | regenboog | lijn | tweeregels | toetsenbord | huisje | gameboy | controller | scrabble | test
+  layout: 'cirkel',     // cirkel | hart | ster | krans | wolk | bloem | boog | regenboog | lijn | tweeregels | toetsenbord | huisje | gameboy | controller | scrabble | iphone | test
   orient: 'auto',       // auto | rechtop | meedraaien
   upper: false,
   capStyle: 'auto',     // auto | bol | schaal | vierkant
@@ -23,6 +23,9 @@ export const DEFAULTS = {
   stand: true,          // regenboog: losse standaard
   spacebar: true,       // mini-toetsenbord: vaste spatiebalk (klikt niet)
   fillKeys: true,       // mini-toetsenbord: onderste rij aanvullen met lege toetsen
+  fillIcons: false,     // iPhone: laatste rij aanvullen met lege app-icoontjes
+  smooth: false,        // gladde toetsen: helemaal vlakke bovenkant zonder letters (om te bedrukken met de xTool Omni)
+  jigClr: 0.25,         // Omni-mal: speling per kant rond een toets
   pushHole: false,
   collar: true,         // 'Switch verbergen (kraag)': rand om elke schakelaar, de rok van de toets valt eroverheen
   press: 0,             // alleen voor het 3D-beeld: 0 = in rust, 1 = helemaal ingedrukt
@@ -64,6 +67,7 @@ export const LAYOUTS = {
   gameboy: { name: 'Spelcomputer', closed: false, round: false, grid: true },
   controller: { name: 'Controller', closed: false, round: true, grid: true },
   scrabble: { name: 'Scrabble-tegels', closed: false, round: false, grid: true },
+  iphone: { name: 'iPhone', closed: false, round: false, grid: true },
   test: { name: 'Passtest', closed: false, round: false },
 };
 
@@ -145,15 +149,16 @@ function gridSlots(chars, o, L, p) {
   if (L === 'toetsenbord') cols = n <= 3 ? n : n <= 8 ? Math.ceil(n / 2) : Math.ceil(n / 3);
   else if (L === 'huisje') cols = n <= 3 ? n : n <= 6 ? 3 : n <= 12 ? 4 : 5;
   else if (L === 'gameboy') cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
+  else if (L === 'iphone') cols = 4;   // beginscherm: altijd 4 kolommen
   else if (L === 'controller') cols = n <= 7 ? n : Math.ceil(n / (n <= 14 ? 2 : n <= 21 ? 3 : 4));   // één rij, lange namen in meer rijen
   else cols = n <= 8 ? n : Math.ceil(n / (n <= 16 ? 2 : 3));   // scrabble: één rij, lange namen in 2 of 3 rijen
   const rows = []; for (let i = 0; i < n; i += cols) rows.push(cs.slice(i, i + cols));
-  const fillBlank = L === 'toetsenbord' && o.fillKeys;
+  const fillBlank = (L === 'toetsenbord' && o.fillKeys) || (L === 'iphone' && o.fillIcons);
   const slots = [], rowSlots = [];
   rows.forEach((r, j) => {
     const y = (rows.length - 1) * p / 2 - j * p; const cnt = fillBlank ? cols : r.length; const rs = [];
     for (let i = 0; i < cnt; i++) { const c = r[i]; const empty = c === undefined || !c.trim();
-      const s = { x: (i - (cnt - 1) / 2) * p, y, rot: 0, ch: empty ? (fillBlank ? '·' : null) : c, blank: empty && fillBlank };
+      const s = { x: (i - ((L === 'iphone' ? cols : cnt) - 1) / 2) * p, y, rot: 0, ch: empty ? (fillBlank ? '·' : null) : c, blank: empty && fillBlank };
       if (L === 'scrabble' && !empty) s.points = scrabblePoints(c);
       slots.push(s); rs.push(s); }
     rowSlots.push(rs);
@@ -221,6 +226,25 @@ function gridGeom(W, lay, o, T, keysAll) {
       const dpad = T(CrossSection.union([rr(lc[0] - 10, lc[1] - 3.4, lc[0] + 10, lc[1] + 3.4, 1.2), rr(lc[0] - 3.4, lc[1] - 10, lc[0] + 3.4, lc[1] + 10, 1.2)]));
       const btn = T(CrossSection.union([[0, 7.5], [7.5, 0], [0, -7.5], [-7.5, 0]].map(([dx, dy]) => T(T(circ(W, 3.6)).translate([rc[0] + dx, rc[1] + dy])))));
       return [{ m: slab(keyFree(dpad), baseH, 1.2), nm: 'Kruisknop', ex: 4 }, { m: slab(keyFree(btn), baseH, 1.2), nm: 'Knopjes', ex: 4 }]; };
+  } else if (L === 'iphone') {
+    // telefoon: grote hoekstraal, Dynamic Island boven, dock met 4 vaste icoontjes en een thuisbalk onder
+    const side = 7; const gx = 1.5 * p + FW / 2;   // altijd de breedte van 4 kolommen, ook bij een korte naam
+    const bx0 = -gx - side, bx1 = gx + side, bw = bx1 - bx0;
+    const top = y1 + 24; const dockH = 30;
+    const bot = Math.min(y0 - 10 - dockH - 14, top - bw * 1.7);
+    g.outline = rr(bx0, bot, bx1, top, 17);
+    g.tab = { P: [0, top - FW / 2], dir: [0, 1] };
+    const isl = rr(-14, top - 12.5, 14, top - 5.5, 3.5);
+    const dk = [bx0 + 6, bot + 12, bx1 - 6, bot + 12 + dockH];
+    const dock = rr(dk[0], dk[1], dk[2], dk[3], 10);
+    const icoS = Math.min(19, (dk[2] - dk[0] - 5 * 4) / 4), gapI = ((dk[2] - dk[0]) - 4 * icoS) / 5, cy = (dk[1] + dk[3]) / 2;
+    const icons = [0, 1, 2, 3].map((i) => { const ix = dk[0] + gapI + i * (icoS + gapI); return rr(ix, cy - icoS / 2, ix + icoS, cy + icoS / 2, icoS * 0.26); });
+    const home = rr(-17, bot + 4.5, 17, bot + 6.3, 0.9);
+    g.deco = (baseH) => [
+      { m: slab(isl, baseH, 1.0), nm: 'Dynamic Island', ex: 4 },
+      { m: slab(T(dock.subtract(T(CrossSection.union(icons)))), baseH, 0.6), nm: 'Dock', ex: 3 },
+      ...icons.map((ic, i) => ({ m: slab(ic, baseH, 1.6), nm: `Dock-icoon ${i + 1}`, ex: i % 2 ? 4 : 2 })),
+      { m: slab(home, baseH, 0.6), nm: 'Thuisbalk', ex: 3 }];
   } else if (L === 'scrabble') {
     const ridgeD = 7; const rx0 = x0 - 2, rx1 = x1 + 2;
     g.outline = rr(rx0, y0 - 2, rx1, y1 + 0.8 + ridgeD, 4);
@@ -335,11 +359,11 @@ export function filletPrism(W, cs0, h, f, T, steps = 8) {
 function capSolid(W, o, round, style, ceil, T, minTop = 0) {
   const { Manifold } = W;
   const R = o.key / 2; const fr = Math.min(1.6, R * 0.15); const taper = 0.3;
-  const dish = style === 'schaal' ? 0.9 : 0; const thick = Math.max(style === 'schaal' ? 2.4 : 1.6, minTop + dish - ceil); const zE = ceil + thick; const hd = style === 'bol' ? 1.1 : style === 'vierkant' ? 0.5 : 0;
+  const dish = style === 'schaal' && !o.smooth ? 0.9 : 0; const thick = Math.max(style === 'schaal' ? 2.4 : 1.6, minTop + dish - ceil); const zE = ceil + thick; const hd = o.smooth ? 0 : style === 'bol' ? 1.1 : style === 'vierkant' ? 0.5 : 0;   // glad: bovenkant helemaal vlak
   const pts = [];
   const ring = (delta, z) => {
     if (round) { const r = R - delta; const n = Math.max(24, Math.round(segs(r) * 1.5)); for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; pts.push([r * Math.cos(a), r * Math.sin(a), z]); } }
-    else { const A = R - delta, c = Math.max(0.4, 4 - delta); const a = Math.max(0.01, A - c); const per = 24;
+    else { const A = R - delta, c = Math.max(0.4, (o.layout === 'iphone' ? 4.8 : 4) - delta);   /* iPhone: rondere app-icoon-hoeken */ const a = Math.max(0.01, A - c); const per = 24;
       for (const [sx, sy, a0] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]]) for (let i = 0; i <= per; i++) { const ang = (a0 + i * 90 / per) * Math.PI / 180; pts.push([sx * a + c * Math.cos(ang), sy * a + c * Math.sin(ang), z]); } }
   };
   const lift = (delta) => { const r = Math.max(0, R - delta) / R; return hd * (1 - r * r); };
@@ -347,7 +371,7 @@ function capSolid(W, o, round, style, ceil, T, minTop = 0) {
   for (let i = 1; i <= 12; i++) { const th = i / 12 * Math.PI / 2; const d = fr * (1 - Math.cos(th)); ring(d, zE - fr + fr * Math.sin(th) + lift(d)); }
   if (hd > 0) { for (let i = 1; i <= 10; i++) { const d = fr + (R - fr - 2.5) * i / 10; ring(d, zE + lift(d)); } pts.push([0, 0, zE + hd]); }
   let outer = T(Manifold.hull(pts));
-  if (style === 'schaal') {
+  if (dish > 0) {
     const a = R - fr - 0.6, dd = dish; const Rs = (a * a + dd * dd) / (2 * dd);
     outer = T(outer.subtract(T(T(Manifold.sphere(Rs, 256)).translate([0, 0, zE - dd + Rs]))));
   }
@@ -358,6 +382,7 @@ function capSolid(W, o, round, style, ceil, T, minTop = 0) {
 export function buildClicker(W, font, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
   if (o.layout === 'scrabble') o.upper = true;   // scrabble-tegels hebben altijd hoofdletters
+  if (o.layout === 'iphone') o.spacing = Math.max(o.spacing, 4.5);   // app-icoontjes met ruimte ertussen, zoals op een beginscherm
   const { CrossSection, Manifold } = W;
   const trash = []; const T = T_(trash);
   const sw = SWITCHES[o.sw] || SWITCHES.mx;
@@ -627,7 +652,7 @@ export function buildClicker(W, font, opts = {}) {
     if (s * (yMax - yMin) > usable) s = usable / (yMax - yMin);
     if (s * wMax > usable) { s = usable / wMax; warn.push('Letters iets kleiner gemaakt zodat de breedste letter past.'); }
     const yMid = (yMin + yMax) / 2;
-    const face = T(round ? circ(W, o.key / 2 - 2.6) : rsq(W, o.key - 5, 2.5));
+    const face = T(round ? circ(W, o.key / 2 - 2.6) : rsq(W, o.key - 5, o.layout === 'iphone' ? 3.3 : 2.5));
     // scrabble: puntengetal rechtsonder op de tegel
     const digitCS = (str, h) => { let x = 0; const polys = [];
       for (const ch of str) { const gg = glyphContours(font, ch, em); if (!gg) return null; const b = bboxOf(gg); for (const q of gg) polys.push(q.map(([a, c]) => [a - b.min[0] + x, c])); x += (b.max[0] - b.min[0]) + 8; }
@@ -649,9 +674,11 @@ export function buildClicker(W, font, opts = {}) {
     // bovenschil van de toets (volgt de bolling): buitenvorm min dezelfde vorm iets lager
     const d = Math.min(o.inlay, 1.2);
     const lowTop = T(outer.translate([0, 0, -d])), lowEng = T(outer.translate([0, 0, -0.8]));
-    const caps = []; const thin = [];
+    const caps = []; const thin = []; const tpl = [];
     allKeys.forEach((k, i) => {
-      const Lcs = k.blank ? null : letterCS(k.ch, k.points);
+      const Lt = k.blank ? null : letterCS(k.ch, k.points);
+      if (o.smooth) { tpl.push(Lt ? Lt.toPolygons() : []); }   // glad: letter alleen voor het Omni-printvel, niet in de toets
+      const Lcs = o.smooth ? null : Lt;
       const isl = !Lcs ? [] : Lcs.decompose().filter((p) => { trash.push(p); return p.area() > 0.3; });
       const Lc = isl.length ? T(CrossSection.union(isl)) : null;
       if (Lc) { const sh = T(Lc.offset(-0.25, 'Round', 2, 16)); const n0 = isl.length; const n1 = sh.decompose().map((p) => { trash.push(p); return p; }).length; if (n1 < n0 || sh.isEmpty()) thin.push(k.ch); }
@@ -705,6 +732,24 @@ export function buildClicker(W, font, opts = {}) {
     if (!fitsBed) warn.push('Past niet in één keer op het printbed (270 × 270 mm): print de voet en de toetsen apart.');
     const fitsBase = bw <= bed - 2 && bh <= bed - 2;
 
+    // --- Omni: mal (jig) met vakjes waar de losse gladde toetsen rechtop in staan, en het printvel met de letters ---
+    let jigM = null, omni = null;
+    if (o.smooth) {
+      const n = caps.length, cols = Math.max(1, Math.min(n, Math.ceil(Math.sqrt(n * 1.4)))), rows = Math.ceil(n / cols);
+      const P = o.key + 2 * o.jigClr, pitch = P + 3, m0 = 6, JT = 5, depth = 3.2;
+      const JW = cols * pitch - 3 + 2 * m0, JH = rows * pitch - 3 + 2 * m0;
+      const outlinePts = rrPts(0, 0, JW, JH, [4, 4, 4, 12]);   // linksboven extra rond: zo weet je hoe de mal ligt
+      const capC = o.layout === 'iphone' ? 4.8 : 4;
+      const pocketCS = T(round ? circ(W, P / 2) : rsq(W, P, capC + o.jigClr));
+      const pockets = caps.map((c, i) => { const col = i % cols, row = Math.floor(i / cols); return { x: m0 + P / 2 + col * pitch, y: JH - m0 - P / 2 - row * pitch }; });
+      let jig = filletPrism(W, T(polyCS(W, outlinePts)), JT, 1, T);
+      jig = T(jig.subtract(T(Manifold.union(pockets.map((q) => T(T(pocketCS.extrude(depth + 1)).translate([q.x, q.y, JT - depth])))))));
+      jigM = jig;
+      const tm = (mx, my) => ({ x: mx, y: my });
+      omni = { W: JW, H: JH, T: JT, depth, floor: JT - depth, cols, rows, pocket: P, round, capCorner: capC, key: o.key, capTop: JT - depth + zTop, outline: outlinePts,
+        pockets: pockets.map((q, i) => ({ ...q, ch: caps[i].ch, symbol: caps[i].symbol, blank: caps[i].blank, letter: (tpl[i] || []).map((poly) => poly.map(([x, y]) => [q.x + x, q.y + y])) })) };
+    }
+
     // --- meshes + controle ---
     const mesh = (m) => (m ? meshOf(m) : null);
     const capPreview = { body: mesh(caps[0].body), letter: mesh(caps[0].letter), sw: mesh(T(T(swParts[0].translate([-allKeys[0].x, -allKeys[0].y, -baseH - skirtGap])).rotate([0, 0, -allKeys[0].rot]))),
@@ -712,12 +757,12 @@ export function buildClicker(W, font, opts = {}) {
     const out = {
       base: mesh(base), deco: { leaves: mesh(decoLeaves), berries: mesh(decoBerries), extra: extras.map((e) => ({ mesh: mesh(e.m), nm: e.nm, ex: e.ex })) }, stand: mesh(standM),
       assembled: assembled.map((a) => ({ body: mesh(a.body), letter: mesh(a.letter) })),
-      switches: mesh(switchesM), capPreview,
+      switches: mesh(switchesM), capPreview, omni: omni ? { ...omni, jig: mesh(jigM) } : null,
       plate: { base: mesh(mv(baseP)), leaves: mesh(mv(decoP[0])), berries: mesh(mv(decoP[1])), stand: mesh(mv(standP)), extra: extrasP.map((e) => ({ mesh: mesh(mv(e.m)), nm: e.nm, ex: e.ex })),
         caps: printed.map((c, i) => ({ body: mesh(mv(c.body)), letter: mesh(mv(c.letter)), ch: caps[i].ch, symbol: caps[i].symbol, blank: caps[i].blank })) },
     };
     const one = (m) => m.decompose().map((x) => { trash.push(x); return x; }).length === 1;
-    const solids = [out.plate.base, out.plate.stand, ...out.plate.caps.map((c) => c.body)].filter(Boolean);
+    const solids = [out.plate.base, out.plate.stand, ...out.plate.caps.map((c) => c.body), out.omni && out.omni.jig].filter(Boolean);
     const checks = [...solids, out.plate.leaves, out.plate.berries, ...out.plate.extra.map((e) => e.mesh), ...out.plate.caps.map((c) => c.letter)].filter(Boolean).map(checkMesh);
     const vol = { base: base.volume() + (standM ? standM.volume() : 0), caps: caps.reduce((a, c) => a + c.body.volume(), 0), letters: caps.reduce((a, c) => a + (c.letter ? c.letter.volume() : 0), 0) + (decoLeaves ? decoLeaves.volume() + decoBerries.volume() : 0) + extras.reduce((a, e) => a + e.m.volume(), 0) };
     const box = (m) => { const b = m.boundingBox(); return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]; };
@@ -726,7 +771,8 @@ export function buildClicker(W, font, opts = {}) {
       baseSize: box(base), standSize: standM ? box(standM) : null, capSize: [o.key, o.key, zTop], baseH, capH: zTop, assembledH: baseH + skirtGap + zTop, collar: !!o.collar, collarH: o.collar ? collarH : 0,
       fitsBed, fitsBase, layout: o.layout, scale, textMM: s * (yMax - yMin), fill: fillInfo, tab: !!tab,
       volumes: vol, grams: { base: vol.base / 1000 * 1.24, caps: vol.caps / 1000 * 1.24, letters: vol.letters / 1000 * 1.24 },
-      ok: checks.every((c) => c.ok) && one(base) && (!standM || one(standM)) && caps.every((c) => one(c.body)),
+      ok: checks.every((c) => c.ok) && one(base) && (!standM || one(standM)) && caps.every((c) => one(c.body)) && (!jigM || one(jigM)),
+      smooth: !!o.smooth, jigSize: jigM ? box(jigM) : null, jigFits: jigM ? Math.max(...box(jigM).slice(0, 2)) <= bed - 2 : null,
       checks, warn, islands: caps.map((c) => c.nIslands), status: base.status(),
     };
     return { ...out, info, opts: o };
@@ -797,23 +843,23 @@ function meshXML(m) {
 
 // 3MF voor Snapmaker Orca: voet = object (T1, met hulst T4 en besjes T2 bij de krans), standaard = object (T1),
 // elke toets = eigen object met twee delen: toets (T2, of om en om T2/T4) en letter (T3).
-export function to3MF(r, name = 'Naam-clicker', colors = ['#FFFFFF', '#F4A6C9', '#7B2D8E', '#8FD3F4']) {
+export function to3MF(r, name = 'Naam-clicker', colors = ['#FFFFFF', '#F4A6C9', '#7B2D8E', '#8FD3F4'], baseName = 'Voet') {
   const objs = [], items = [], cfg = []; let id = 2;
   const part = (m, nm, ex) => { const pid = id++; objs.push(`<object id="${pid}" name="${esc(nm)}" type="model" pid="1" pindex="${ex - 1}">${meshXML(m)}</object>`); return { pid, nm, ex }; };
   const group = (nm, parts) => { const oid = id++;
     objs.push(`<object id="${oid}" name="${esc(nm)}" type="model"><components>${parts.map((p) => `<component objectid="${p.pid}"/>`).join('')}</components></object>`);
     items.push(`<item objectid="${oid}" printable="1"/>`); cfg.push({ oid, nm, ex: parts[0].ex, parts }); };
-  const bp = [part(r.plate.base, 'Voet', 1)];
+  const bp = [part(r.plate.base, baseName, 1)];
   if (r.plate.leaves) bp.push(part(r.plate.leaves, 'Hulstblaadjes', 4));
   if (r.plate.berries) bp.push(part(r.plate.berries, 'Besjes', 2));
   for (const e of (r.plate.extra || [])) if (e.mesh) bp.push(part(e.mesh, e.nm, e.ex));
-  group('Voet', bp);
+  group(baseName, bp);
   if (r.plate.stand) group('Standaard', [part(r.plate.stand, 'Standaard', 1)]);
   const alt = r.opts.colors === 'omenom';
   r.plate.caps.forEach((c, i) => {
     const ex = alt && i % 2 ? 4 : 2; const label = c.symbol ? 'hartje' : c.blank ? 'leeg' : c.ch;
     const ps = [part(c.body, `Toets ${i + 1} ${label}`, ex)]; if (c.letter) ps.push(part(c.letter, `Letter ${i + 1} ${label}`, 3));
-    group(`Toets ${i + 1} ${label}`, ps);
+    group(`Toets ${i + 1} ${label}`, ps); if (r.opts.smooth) cfg[cfg.length - 1].iron = true;   // gladde toets: strijken (ironing) op de bovenkant
   });
   const model = `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="nl-NL" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
@@ -830,7 +876,7 @@ ${objs.join('\n')}
   // voet, standaard en toetsen geen support. Niets in dit ontwerp heeft support nodig.
   const noSup = ['enable_support', '0'], supKeys = [noSup, ['support_type', 'normal(manual)'], ['support_on_build_plate_only', '1'], ['enforce_support_layers', '0']];
   for (const c of cfg) ms.push(` <object id="${c.oid}">\n  <metadata key="name" value="${esc(c.nm)}"/>\n  <metadata key="extruder" value="${c.ex}"/>\n` +
-    supKeys.map(([k, v]) => `  <metadata key="${k}" value="${v}"/>\n`).join('') +
+    supKeys.map(([k, v]) => `  <metadata key="${k}" value="${v}"/>\n`).join('') + (c.iron ? '  <metadata key="ironing_type" value="top"/>\n' : '') +
     c.parts.map((p) => `  <part id="${p.pid}" subtype="normal_part">\n   <metadata key="name" value="${esc(p.nm)}"/>\n   <metadata key="extruder" value="${p.ex}"/>\n  </part>`).join('\n') + '\n </object>');
   ms.push(' <plate>\n  <metadata key="plater_id" value="1"/>\n  <metadata key="plater_name" value="Naam-clicker"/>');
   for (const c of cfg) ms.push(`  <model_instance>\n   <metadata key="object_id" value="${c.oid}"/>\n   <metadata key="instance_id" value="0"/>\n  </model_instance>`);
@@ -868,4 +914,24 @@ export function zipStore(entries) {
   const all = [...parts, ...central, new Uint8Array(end.buffer)];
   const out = new Uint8Array(all.reduce((s, p) => s + p.length, 0)); let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
   return out;
+}
+
+// Omni-mal als 3MF (één object, kop 1)
+export function jigTo3MF(r, name = 'Omni-mal', color = '#FFFFFF') {
+  return to3MF({ plate: { base: r.omni.jig, caps: [], extra: [] }, opts: {} }, name, [color, '#FFFFFF', '#FFFFFF', '#FFFFFF'], 'Omni-mal');
+}
+// Omni-printvel als SVG op ware grootte (mm): letters in de kleur van kop 3 precies op de plek van de toetsen in de mal.
+// De laag "hulplijnen" (omtrek van de mal en de vakjes) is alleen om uit te lijnen: zet die in xTool Studio op niet printen.
+export function omniSVG(r, color = '#000000', guides = true) {
+  const O = r.omni; const f = (v) => (Math.round(v * 1000) / 1000).toString();
+  const path = (pts) => 'M' + pts.map(([x, y]) => f(x) + ' ' + f(O.H - y)).join('L') + 'Z';
+  const rr = (cx, cy) => { if (O.round) return `<circle cx="${f(cx)}" cy="${f(O.H - cy)}" r="${f(O.pocket / 2)}"/>`; const s = O.pocket; return `<rect x="${f(cx - s / 2)}" y="${f(O.H - cy - s / 2)}" width="${f(s)}" height="${f(s)}" rx="${f(O.capCorner)}"/>`; };
+  const letters = O.pockets.map((q) => q.letter.length ? `<path d="${q.letter.map(path).join('')}"/>` : '').join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${f(O.W)}mm" height="${f(O.H)}mm" viewBox="0 0 ${f(O.W)} ${f(O.H)}">
+<title>Omni-printvel naam-clicker (ware grootte, ${f(O.W)} x ${f(O.H)} mm)</title>
+${guides ? `<g id="hulplijnen-niet-printen" fill="none" stroke="#00b4ff" stroke-width="0.2"><path d="${path(O.outline)}"/>${O.pockets.map((q) => rr(q.x, q.y)).join('')}</g>` : ''}
+<g id="letters" fill="${color}" fill-rule="nonzero" stroke="none">${letters}</g>
+</svg>
+`;
 }
