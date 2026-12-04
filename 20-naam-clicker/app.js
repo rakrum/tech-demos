@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import ManifoldModule from 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.4/manifold.js';
 import opentype from 'https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.module.js';
-import { DEFAULTS, buildClicker, toSTL, to3MF, keySizes, jigTo3MF, omniSVG } from './geometry.js';
+import { DEFAULTS, buildClicker, toSTL, to3MF, keySizes, jigTo3MF, omniSVG, DOCK_ICONS } from './geometry.js';
 
 const $ = (id) => document.getElementById(id);
 const nl = (x, d = 1) => Number(x).toLocaleString('nl-NL', { minimumFractionDigits: 0, maximumFractionDigits: d });
 const cc = window.__cc = { ready: false, busy: false, info: null, error: null, builds: 0 };
 let wasm = null, result = null, font = null; const fontCache = {};
-const state = { layout: 'cirkel', orient: 'auto', capStyle: 'auto', label: 'verzonken', colors: 'gelijk', view: 'samen' };
+const state = { layout: 'cirkel', orient: 'auto', capStyle: 'auto', label: 'verzonken', colors: 'gelijk', view: 'samen', dock: 'icons' };
 const ROUND = ['cirkel', 'hart', 'ster', 'krans', 'wolk', 'bloem', 'controller'];
 // kleuren die bij een vorm horen (T1 voet, T2 toets, T3 letter, T4 toets 2 / versiering)
 const DEFCOLS = ['#ffffff', '#f4a6c9', '#7b2d8e', '#8fd3f4'];
@@ -20,7 +20,11 @@ const isRound = () => state.capStyle === 'auto' ? ROUND.includes(state.layout) :
 function setStatus(html, cls = '') { const s = $('status'); s.innerHTML = html; s.className = 'status ' + cls; }
 
 // ---------- knoppen ----------
-for (const g of ['layout', 'orient', 'capStyle', 'label', 'colors', 'view']) {
+// iPhone-dock: per toets een pictogram kiezen
+DEFAULTS.dockIcons.forEach((v, i) => { const s = document.createElement('select'); s.id = 'dockIcon' + i; s.title = 'Dock-toets ' + (i + 1);
+  s.innerHTML = '<option value="leeg">▢ Leeg</option>' + Object.entries(DOCK_ICONS).map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('');
+  s.addEventListener('change', schedule); $('dockIcons').appendChild(s); });
+for (const g of ['layout', 'orient', 'capStyle', 'label', 'colors', 'view', 'dock']) {
   $(g).addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     $(g).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); state[g] = b.dataset.v;
@@ -53,6 +57,7 @@ function syncOff() {
   $('fillLabel').classList.toggle('off', !['cirkel', 'hart'].includes(L)); $('centerLabel').classList.toggle('off', !['cirkel', 'hart', 'ster', 'wolk', 'bloem', 'huisje'].includes(L));
   $('spacebarLabel').classList.toggle('off', L !== 'toetsenbord'); $('fillKeysLabel').classList.toggle('off', L !== 'toetsenbord'); $('fillIconsLabel').classList.toggle('off', L !== 'iphone');
   $('standLabel').classList.toggle('off', L !== 'regenboog');
+  $('dockBox').style.display = L === 'iphone' ? '' : 'none'; $('dockIcons').style.display = state.dock === 'icons' ? 'grid' : 'none';
   const sm = $('smooth').checked; $('omniBox').style.display = sm ? '' : 'none'; $('viewMal').style.display = sm ? '' : 'none'; if (!sm && state.view === 'mal') $('view').querySelector('[data-v="samen"]').click();
 }
 syncOff();
@@ -135,6 +140,7 @@ function opts() {
   for (const k of ['key', 'textH', 'spacing', 'arc', 'floor', 'rim', 'fillet', 'cut', 'plateT', 'holeTol', 'stemTol']) o[k] = +$(k).value;
   for (const k of ['loop', 'fill', 'centerKey', 'pushHole', 'stand', 'collar', 'spacebar', 'fillKeys', 'fillIcons', 'smooth']) o[k] = $(k).checked;
   o.press = state.view === 'druk' ? 1 : 0;
+  o.dock = state.dock; o.dockIcons = DEFAULTS.dockIcons.map((_, i) => $('dockIcon' + i).value);
   o.sw = $('sw').value; if (o.layout === 'test') { o.loop = false; }
   return o;
 }
@@ -150,10 +156,11 @@ async function rebuild() {
     const r = buildClicker(wasm, font, opts());
     result = r; cc.info = r.info; cc.error = null; cc.builds++;
     show(r);
+    if (r.info.phone) DEFAULTS.dockIcons.forEach((_, j) => { $('dockIcon' + j).style.display = j < r.info.phone.cols ? '' : 'none'; });
     const i = r.info; const b = i.baseSize;
     const g = (v) => nl(v, 0) + ' g';
     $('info').innerHTML = `<b>${i.letters} letters</b> → <b>${i.switches} MX-schakelaars</b> en <b>${i.keycaps} toetsen</b>${i.center ? ' (1 hartjestoets' + (i.layout === 'huisje' ? ' in het dak' : ' in het midden') + ')' : ''}${i.blanks ? ` (waarvan ${i.blanks} lege toets${i.blanks > 1 ? 'en' : ''})` : ''}` +
-      `<table><tr><td>Voet</td><td><b>${nl(b[0])} × ${nl(b[1])} × ${nl(b[2])} mm</b></td></tr>` +
+      `<table>` + (i.phone ? `<tr><td>${i.phone.ipad ? 'iPad' : 'iPhone'}</td><td><b>${nl(i.phone.size[0], 0)} × ${nl(i.phone.size[1], 0)} mm</b> (${i.phone.cols} kolommen, ${i.phone.rows} rij${i.phone.rows > 1 ? 'en' : ''}${i.phone.dock ? ' + dock' : ''})${i.phone.ipad ? ' · meer dan 16 letters, dus een iPad' : ''}</td></tr>` : '') + `<tr><td>Voet</td><td><b>${nl(b[0])} × ${nl(b[1])} × ${nl(b[2])} mm</b></td></tr>` +
       (i.standSize ? `<tr><td>Standaard</td><td>${nl(i.standSize[0])} × ${nl(i.standSize[1])} × ${nl(i.standSize[2])} mm</td></tr>` : '') +
       `<tr><td>Toets</td><td>${{ bol: 'rond bol', schaal: 'rond schaal', vierkant: 'vierkant zacht' }[i.style]}, ${i.round ? 'Ø' + nl(i.capSize[0]) : nl(i.capSize[0]) + ' × ' + nl(i.capSize[1])} mm, ${nl(i.capSize[2])} mm hoog · letters ${nl(i.textMM)} mm</td></tr>` +
       `<tr><td>In elkaar</td><td>${nl(i.assembledH)} mm hoog</td></tr>` +
@@ -190,7 +197,7 @@ cc.side = (elev = 4) => { // voor tests: camera laag van opzij
 cc.setChecks = (o) => { for (const [k, v] of Object.entries(o)) { $(k).checked = v; $(k).dispatchEvent(new Event('change')); } schedule(); };
 cc.set = (o) => { // voor tests: { layout, name, ... }
   if (o.name !== undefined) $('name').value = o.name;
-  for (const g of ['layout', 'orient', 'capStyle', 'label', 'colors', 'view']) if (o[g]) $(g).querySelector(`[data-v="${o[g]}"]`).click();
+  for (const g of ['layout', 'orient', 'capStyle', 'label', 'colors', 'view', 'dock']) if (o[g]) $(g).querySelector(`[data-v="${o[g]}"]`).click();
   schedule();
 };
 $('dl3mf').onclick = () => result && download(cc.threemf(), fileBase() + '_U1.3mf', 'model/3mf');

@@ -24,6 +24,8 @@ export const DEFAULTS = {
   spacebar: true,       // mini-toetsenbord: vaste spatiebalk (klikt niet)
   fillKeys: true,       // mini-toetsenbord: onderste rij aanvullen met lege toetsen
   fillIcons: false,     // iPhone: laatste rij aanvullen met lege app-icoontjes
+  dock: 'icons',        // iPhone: dock-rij met echte toetsen: uit | blanco | icons
+  dockIcons: ['telefoon', 'chat', 'hart', 'huisje', 'smiley', 'camera'],   // per dock-toets een pictogram (of 'leeg')
   smooth: false,        // gladde toetsen: helemaal vlakke bovenkant zonder letters (om te bedrukken met de xTool Omni)
   jigClr: 0.25,         // Omni-mal: speling per kant rond een toets
   pushHole: false,
@@ -149,21 +151,69 @@ function gridSlots(chars, o, L, p) {
   if (L === 'toetsenbord') cols = n <= 3 ? n : n <= 8 ? Math.ceil(n / 2) : Math.ceil(n / 3);
   else if (L === 'huisje') cols = n <= 3 ? n : n <= 6 ? 3 : n <= 12 ? 4 : 5;
   else if (L === 'gameboy') cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
-  else if (L === 'iphone') cols = 4;   // beginscherm: altijd 4 kolommen
+  else if (L === 'iphone') return phoneSlots(cs, o, p);
   else if (L === 'controller') cols = n <= 7 ? n : Math.ceil(n / (n <= 14 ? 2 : n <= 21 ? 3 : 4));   // één rij, lange namen in meer rijen
   else cols = n <= 8 ? n : Math.ceil(n / (n <= 16 ? 2 : 3));   // scrabble: één rij, lange namen in 2 of 3 rijen
   const rows = []; for (let i = 0; i < n; i += cols) rows.push(cs.slice(i, i + cols));
-  const fillBlank = (L === 'toetsenbord' && o.fillKeys) || (L === 'iphone' && o.fillIcons);
+  const fillBlank = L === 'toetsenbord' && o.fillKeys;
   const slots = [], rowSlots = [];
   rows.forEach((r, j) => {
     const y = (rows.length - 1) * p / 2 - j * p; const cnt = fillBlank ? cols : r.length; const rs = [];
     for (let i = 0; i < cnt; i++) { const c = r[i]; const empty = c === undefined || !c.trim();
-      const s = { x: (i - ((L === 'iphone' ? cols : cnt) - 1) / 2) * p, y, rot: 0, ch: empty ? (fillBlank ? '·' : null) : c, blank: empty && fillBlank };
+      const s = { x: (i - (cnt - 1) / 2) * p, y, rot: 0, ch: empty ? (fillBlank ? '·' : null) : c, blank: empty && fillBlank };
       if (L === 'scrabble' && !empty) s.points = scrabblePoints(c);
       slots.push(s); rs.push(s); }
     rowSlots.push(rs);
   });
   return { slots, closed: false, rows: rowSlots, grid: true, cols };
+}
+// iPhone-beginscherm: 2 tot 4 kolommen (zo smal mogelijk, dus hoger dan breed), hoogstens 4 rijen letters,
+// daaronder een dock-rij met echte toetsen. Meer dan 16 letters: automatisch een iPad (5 of 6 kolommen, 4 rijen).
+export const DOCK_ICONS = { hart: '❤ Hart', smiley: '😊 Smiley', huisje: '🏠 Huisje', telefoon: '📞 Telefoon', chat: '💬 Chatballon', ster: '⭐ Ster', muziek: '🎵 Muziek', camera: '📷 Camera' };
+function phoneSlots(cs, o, p) {
+  const n = cs.length; const ipad = n > 16; const FW = o.key + 2 * o.rim;
+  const cols = ipad ? Math.min(6, Math.max(5, Math.ceil(n / 4))) : Math.min(4, Math.max(2, Math.ceil(n / 4)));
+  const rows = []; for (let i = 0; i < n; i += cols) rows.push(cs.slice(i, i + cols));
+  const fill = o.fillIcons; const slots = [], rowSlots = [];
+  rows.forEach((r, j) => { const rs = [];
+    for (let i = 0; i < (fill ? cols : r.length); i++) { const c = r[i]; const empty = c === undefined || !c.trim();
+      const s = { x: (i - (cols - 1) / 2) * p, y: -j * p, rot: 0, ch: empty ? (fill ? '·' : null) : c, blank: empty && fill }; slots.push(s); rs.push(s); }
+    rowSlots.push(rs); });
+  const side = ipad ? 9 : 5, gx = (cols - 1) / 2 * p + FW / 2;
+  const bx0 = -gx - side, bx1 = gx + side, bw = bx1 - bx0;
+  const top = FW / 2 + 13; const lastY = -(rows.length - 1) * p;
+  const useDock = o.dock === 'blanco' || o.dock === 'icons';
+  let dockY = lastY - p - 6; let bot = useDock ? dockY - FW / 2 - 8 : lastY - FW / 2 - 10;
+  const minH = bw * (ipad ? 0.75 : 1.75);   // telefoon minstens 1,75 keer zo hoog als breed (iPad liggend 4:3)
+  if (top - bot < minH) { const extra = minH - (top - bot); bot -= extra; dockY -= extra; }   // extra ruimte = 'achtergrond' tussen de apps en het dock
+  const dockKeys = [];
+  if (useDock) for (let i = 0; i < cols; i++) {
+    const ic = o.dock === 'icons' ? (o.dockIcons || [])[i] || 'leeg' : 'leeg'; const blank = !DOCK_ICONS[ic];
+    const s = { x: (i - (cols - 1) / 2) * p, y: dockY, rot: 0, ch: blank ? '·' : ic, blank, icon: blank ? null : ic, dock: true }; slots.push(s); dockKeys.push(s); }
+  return { slots, closed: false, rows: rowSlots, grid: true, cols, phone: { ipad, cols, rows: rows.length, bx0, bx1, top, bot, dockKeys } };
+}
+// eenvoudige pictogrammen voor de dock-toetsen (eigen tekening; de chatballon is een gewone tekstballon met een hoorn, geen merklogo)
+function arcPts(cx, cy, r0, r1, a0, a1, n = 40) { const P = [];
+  for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; P.push([cx + r1 * Math.cos(a), cy + r1 * Math.sin(a)]); }
+  for (let i = n; i >= 0; i--) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; P.push([cx + r0 * Math.cos(a), cy + r0 * Math.sin(a)]); }
+  return P; }
+export function iconCS(W, name, T) {
+  const CS = W.CrossSection; const c = (r, x = 0, y = 0) => T(T(circ(W, r)).translate([x, y])); const P = (pts) => T(polyCS(W, pts)); const U = (a) => T(CS.union(a));
+  const rr = (x0, y0, x1, y1, r) => P(rrPts(x0, y0, x1, y1, r));
+  const handset = (k = 1) => { const at = (a, r) => [r * Math.cos(a * Math.PI / 180), r * Math.sin(a * Math.PI / 180)];
+    const band = P(arcPts(0, 0, 4.4 * k, 6.8 * k, 105, 255)); const e1 = at(105, 5.6 * k), e2 = at(255, 5.6 * k);
+    return T(U([band, c(2.3 * k, e1[0] + 0.6 * k, e1[1]), c(2.3 * k, e2[0] + 0.6 * k, e2[1])]).rotate(45)); };
+  if (name === 'hart') return T(new CS([heartPts(1)], 'NonZero'));
+  if (name === 'smiley') { const cut = U([c(1.15, -2.4, 2.0), c(1.15, 2.4, 2.0), P(arcPts(0, 0.2, 3.0, 4.5, 205, 335)), c(0.75, 3.75 * Math.cos(205 * Math.PI / 180), 0.2 + 3.75 * Math.sin(205 * Math.PI / 180)), c(0.75, 3.75 * Math.cos(335 * Math.PI / 180), 0.2 + 3.75 * Math.sin(335 * Math.PI / 180))]);
+    return T(c(7).subtract(cut)); }
+  if (name === 'huisje') return T(P([[-5.8, -6.5], [5.8, -6.5], [5.8, 1.2], [7.8, 1.2], [0, 7.8], [-7.8, 1.2], [-5.8, 1.2]]).subtract(rr(-1.7, -7, 1.7, -1.5, 0.6)));
+  if (name === 'telefoon') return handset(1.1);
+  if (name === 'chat') return T(U([c(6.8, 0, 0.6), P([[-5.9, -2.6], [-2.0, -5.6], [-7.8, -7.6]])]).subtract(T(handset(0.6).translate([0.2, 0.6]))));
+  if (name === 'ster') { const V = []; for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; V.push([r * Math.cos(a), r * Math.sin(a)]); } return P(V); }
+  if (name === 'muziek') { const head = (x, y) => T(T(T(T(circ(W, 1)).scale([2.1, 1.5])).rotate(20)).translate([x, y]));
+    return U([T(head(-4.2, -4.6)), T(head(3.6, -3.1)), rr(-2.5, -4.4, -1.3, 5.2, 0.3), rr(5.3, -2.9, 6.5, 6.7, 0.3), P([[-2.5, 4.6], [6.5, 6.1], [6.5, 8.4], [-2.5, 6.9]])]); }
+  if (name === 'camera') return T(T(U([rr(-7.6, -5.4, 7.6, 4.2, 1.8), rr(-3.2, 3.2, 2.0, 6.2, 1)]).subtract(c(3.5, 0, -0.7))).add(c(1.8, 0, -0.7)));
+  return c(5);
 }
 // afgeronde rechthoek met per hoek een eigen straal: [linksonder, rechtsonder, rechtsboven, linksboven]
 function rrPts(x0, y0, x1, y1, r) {
@@ -227,24 +277,19 @@ function gridGeom(W, lay, o, T, keysAll) {
       const btn = T(CrossSection.union([[0, 7.5], [7.5, 0], [0, -7.5], [-7.5, 0]].map(([dx, dy]) => T(T(circ(W, 3.6)).translate([rc[0] + dx, rc[1] + dy])))));
       return [{ m: slab(keyFree(dpad), baseH, 1.2), nm: 'Kruisknop', ex: 4 }, { m: slab(keyFree(btn), baseH, 1.2), nm: 'Knopjes', ex: 4 }]; };
   } else if (L === 'iphone') {
-    // telefoon: grote hoekstraal, Dynamic Island boven, dock met 4 vaste icoontjes en een thuisbalk onder
-    const side = 7; const gx = 1.5 * p + FW / 2;   // altijd de breedte van 4 kolommen, ook bij een korte naam
-    const bx0 = -gx - side, bx1 = gx + side, bw = bx1 - bx0;
-    const top = y1 + 24; const dockH = 30;
-    const bot = Math.min(y0 - 10 - dockH - 14, top - bw * 1.7);
-    g.outline = rr(bx0, bot, bx1, top, 17);
+    // telefoon (of iPad): maat volgt het raster; Dynamic Island (iPad: camera) boven, dockrand om de dock-toetsen, thuisbalk onder
+    const ph = lay.phone; const { bx0, bx1, top, bot, ipad } = ph; const bw = bx1 - bx0, bh = top - bot;
+    g.outline = rr(bx0, bot, bx1, top, Math.max(6, Math.min(bw, bh) * (ipad ? 0.09 : 0.16)));
     g.tab = { P: [0, top - FW / 2], dir: [0, 1] };
-    const isl = rr(-14, top - 12.5, 14, top - 5.5, 3.5);
-    const dk = [bx0 + 6, bot + 12, bx1 - 6, bot + 12 + dockH];
-    const dock = rr(dk[0], dk[1], dk[2], dk[3], 10);
-    const icoS = Math.min(19, (dk[2] - dk[0] - 5 * 4) / 4), gapI = ((dk[2] - dk[0]) - 4 * icoS) / 5, cy = (dk[1] + dk[3]) / 2;
-    const icons = [0, 1, 2, 3].map((i) => { const ix = dk[0] + gapI + i * (icoS + gapI); return rr(ix, cy - icoS / 2, ix + icoS, cy + icoS / 2, icoS * 0.26); });
-    const home = rr(-17, bot + 4.5, 17, bot + 6.3, 0.9);
-    g.deco = (baseH) => [
-      { m: slab(isl, baseH, 1.0), nm: 'Dynamic Island', ex: 4 },
-      { m: slab(T(dock.subtract(T(CrossSection.union(icons)))), baseH, 0.6), nm: 'Dock', ex: 3 },
-      ...icons.map((ic, i) => ({ m: slab(ic, baseH, 1.6), nm: `Dock-icoon ${i + 1}`, ex: i % 2 ? 4 : 2 })),
-      { m: slab(home, baseH, 0.6), nm: 'Thuisbalk', ex: 3 }];
+    const iw = Math.min(24, bw * 0.3);
+    const cam = ipad ? T(T(circ(W, 1.8)).translate([0, top - 6.5])) : rr(-iw / 2, top - 10.25, iw / 2, top - 4.75, 2.75);
+    const home = rr(-bw * 0.16, bot + 3.2, bw * 0.16, bot + 4.8, 0.8);
+    g.deco = (baseH) => {
+      const d = [{ m: slab(cam, baseH, 1.0), nm: ipad ? 'Camera' : 'Dynamic Island', ex: 4 }, { m: slab(home, baseH, 0.6), nm: 'Thuisbalk', ex: 3 }];
+      if (ph.dockKeys.length) { const dk = ph.dockKeys; const dx0 = Math.min(...dk.map((k) => k.x)) - FW / 2 - 2.5, dx1 = Math.max(...dk.map((k) => k.x)) + FW / 2 + 2.5, dy = dk[0].y;
+        const frame = keyFree(rr(dx0, dy - FW / 2 - 2.5, dx1, dy + FW / 2 + 2.5, 8));
+        d.push({ m: slab(frame, baseH, 0.6), nm: 'Dockrand', ex: 3 }); }
+      return d; };
   } else if (L === 'scrabble') {
     const ridgeD = 7; const rx0 = x0 - 2, rx1 = x1 + 2;
     g.outline = rr(rx0, y0 - 2, rx1, y1 + 0.8 + ridgeD, 4);
@@ -382,7 +427,6 @@ function capSolid(W, o, round, style, ceil, T, minTop = 0) {
 export function buildClicker(W, font, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
   if (o.layout === 'scrabble') o.upper = true;   // scrabble-tegels hebben altijd hoofdletters
-  if (o.layout === 'iphone') o.spacing = Math.max(o.spacing, 4.5);   // app-icoontjes met ruimte ertussen, zoals op een beginscherm
   const { CrossSection, Manifold } = W;
   const trash = []; const T = T_(trash);
   const sw = SWITCHES[o.sw] || SWITCHES.mx;
@@ -658,7 +702,9 @@ export function buildClicker(W, font, opts = {}) {
       for (const ch of str) { const gg = glyphContours(font, ch, em); if (!gg) return null; const b = bboxOf(gg); for (const q of gg) polys.push(q.map(([a, c]) => [a - b.min[0] + x, c])); x += (b.max[0] - b.min[0]) + 8; }
       const cs = T(new CrossSection(polys, 'NonZero')); const bb = cs.bounds(); const k = h / (bb.max[1] - bb.min[1]);
       return T(T(cs.translate([-(bb.min[0] + bb.max[0]) / 2, -(bb.min[1] + bb.max[1]) / 2])).scale([k, k])); };
-    const letterCS = (c, pts) => {
+    const letterCS = (c, pts, icon) => {
+      if (icon) { const ic = iconCS(W, icon, T); const b = ic.bounds(); const k = (o.key - 9) / Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]);
+        return T(T(T(ic.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2])).scale([k, k])).intersect(face)); }
       if (pts) { const dcs = digitCS(String(pts), 4.6); const g0 = glyphs.get(c); const b = bboxOf(g0); const half = (o.key - 5) / 2;
         const lcs = T(T(T(new CrossSection(g0, 'NonZero')).translate([-(b.min[0] + b.max[0]) / 2, -yMid])).scale([s, s]));
         const parts2 = [T(lcs.translate([-1.3, 1.1]))];
@@ -676,7 +722,7 @@ export function buildClicker(W, font, opts = {}) {
     const lowTop = T(outer.translate([0, 0, -d])), lowEng = T(outer.translate([0, 0, -0.8]));
     const caps = []; const thin = []; const tpl = [];
     allKeys.forEach((k, i) => {
-      const Lt = k.blank ? null : letterCS(k.ch, k.points);
+      const Lt = k.blank ? null : letterCS(k.ch, k.points, k.icon);
       if (o.smooth) { tpl.push(Lt ? Lt.toPolygons() : []); }   // glad: letter alleen voor het Omni-printvel, niet in de toets
       const Lcs = o.smooth ? null : Lt;
       const isl = !Lcs ? [] : Lcs.decompose().filter((p) => { trash.push(p); return p.area() > 0.3; });
@@ -689,7 +735,7 @@ export function buildClicker(W, font, opts = {}) {
         if (o.label === 'gegraveerd') body = T(capShell.subtract(T(prism.subtract(lowEng))));
         else { const cutter = T(prism.subtract(lowTop)); letter = T(capShell.intersect(cutter)); body = T(capShell.subtract(cutter)); }
       }
-      caps.push({ ch: k.ch, slot: k, body, letter, symbol: !!k.symbol, blank: !!k.blank, nIslands: isl.length });
+      caps.push({ ch: k.ch, slot: k, body, letter, symbol: !!k.symbol, blank: !!k.blank, icon: k.icon || null, nIslands: isl.length });
     });
     if (thin.length) warn.push('Dunne lijntjes (< 0,5 mm) in: ' + [...new Set(thin)].join(' ') + '. Maak de letters groter.');
 
@@ -759,7 +805,7 @@ export function buildClicker(W, font, opts = {}) {
       assembled: assembled.map((a) => ({ body: mesh(a.body), letter: mesh(a.letter) })),
       switches: mesh(switchesM), capPreview, omni: omni ? { ...omni, jig: mesh(jigM) } : null,
       plate: { base: mesh(mv(baseP)), leaves: mesh(mv(decoP[0])), berries: mesh(mv(decoP[1])), stand: mesh(mv(standP)), extra: extrasP.map((e) => ({ mesh: mesh(mv(e.m)), nm: e.nm, ex: e.ex })),
-        caps: printed.map((c, i) => ({ body: mesh(mv(c.body)), letter: mesh(mv(c.letter)), ch: caps[i].ch, symbol: caps[i].symbol, blank: caps[i].blank })) },
+        caps: printed.map((c, i) => ({ body: mesh(mv(c.body)), letter: mesh(mv(c.letter)), ch: caps[i].ch, symbol: caps[i].symbol, blank: caps[i].blank, icon: caps[i].icon })) },
     };
     const one = (m) => m.decompose().map((x) => { trash.push(x); return x; }).length === 1;
     const solids = [out.plate.base, out.plate.stand, ...out.plate.caps.map((c) => c.body), out.omni && out.omni.jig].filter(Boolean);
@@ -772,6 +818,7 @@ export function buildClicker(W, font, opts = {}) {
       fitsBed, fitsBase, layout: o.layout, scale, textMM: s * (yMax - yMin), fill: fillInfo, tab: !!tab,
       volumes: vol, grams: { base: vol.base / 1000 * 1.24, caps: vol.caps / 1000 * 1.24, letters: vol.letters / 1000 * 1.24 },
       ok: checks.every((c) => c.ok) && one(base) && (!standM || one(standM)) && caps.every((c) => one(c.body)) && (!jigM || one(jigM)),
+      phone: lay.phone ? { ipad: lay.phone.ipad, cols: lay.phone.cols, rows: lay.phone.rows, dock: lay.phone.dockKeys.length, size: [lay.phone.bx1 - lay.phone.bx0, lay.phone.top - lay.phone.bot] } : null,
       smooth: !!o.smooth, jigSize: jigM ? box(jigM) : null, jigFits: jigM ? Math.max(...box(jigM).slice(0, 2)) <= bed - 2 : null,
       checks, warn, islands: caps.map((c) => c.nIslands), status: base.status(),
     };
@@ -857,7 +904,7 @@ export function to3MF(r, name = 'Naam-clicker', colors = ['#FFFFFF', '#F4A6C9', 
   if (r.plate.stand) group('Standaard', [part(r.plate.stand, 'Standaard', 1)]);
   const alt = r.opts.colors === 'omenom';
   r.plate.caps.forEach((c, i) => {
-    const ex = alt && i % 2 ? 4 : 2; const label = c.symbol ? 'hartje' : c.blank ? 'leeg' : c.ch;
+    const ex = alt && i % 2 ? 4 : 2; const label = c.icon ? 'dock ' + c.icon : c.symbol ? 'hartje' : c.blank ? 'leeg' : c.ch;
     const ps = [part(c.body, `Toets ${i + 1} ${label}`, ex)]; if (c.letter) ps.push(part(c.letter, `Letter ${i + 1} ${label}`, 3));
     group(`Toets ${i + 1} ${label}`, ps); if (r.opts.smooth) cfg[cfg.length - 1].iron = true;   // gladde toets: strijken (ironing) op de bovenkant
   });

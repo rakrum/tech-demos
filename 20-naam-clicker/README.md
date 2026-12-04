@@ -1,6 +1,6 @@
 # 20 · Naam-clicker (elke letter klikt)
 
-Maak een **naam-clicker**: elke letter is een eigen toets op een **MX-toetsenbordschakelaar**, dus je kunt op elke letter klikken. Je zet de letters in een **cirkel**, **hart**, **ster**, **kerstkrans**, **wolk**, **bloem**, **boog** of **regenboog**, op een **mini-toetsenbord**, in een **huisje**, een **spelcomputer**, een **controller** of een **iPhone**, als **scrabble-tegels**, of op **één regel** of **twee regels**. Je krijgt een **3MF voor de Snapmaker U1** met de voet, de toetsen en de letters in hun eigen kleur, en losse **STL's**.
+Maak een **naam-clicker**: elke letter is een eigen toets op een **MX-toetsenbordschakelaar**, dus je kunt op elke letter klikken. Je zet de letters in een **cirkel**, **hart**, **ster**, **kerstkrans**, **wolk**, **bloem**, **boog** of **regenboog**, op een **mini-toetsenbord**, in een **huisje**, een **spelcomputer**, een **controller** of een **iPhone** (of **iPad**), als **scrabble-tegels**, of op **één regel** of **twee regels**. Je krijgt een **3MF voor de Snapmaker U1** met de voet, de toetsen en de letters in hun eigen kleur, en losse **STL's**.
 
 Alles draait in je eigen browser. Er wordt niets geüpload en er zijn geen accounts of kosten.
 
@@ -24,7 +24,10 @@ Alles draait in je eigen browser. Er wordt niets geüpload en er zijn geen accou
    - **Spelcomputer** (nieuw): een klein spelcomputertje met bovenaan een scherm. De schermrand en het scherm hebben elk een eigen kleur. De letters zijn de knoppen eronder.
    - **Controller** (nieuw): een spelcontroller met twee handvatten. De letters staan als ronde toetsen in een rij in het midden. Links zit een kruisknop en rechts zitten vier knopjes, in een eigen kleur. Een lange naam komt op meer rijen.
    - **Scrabble-tegels** (nieuw): elke letter is een tegel met een **HOOFDLETTER** en rechtsonder het puntengetal van het Nederlandse Scrabble. De tegels staan op een plankje met een opstaande achterrand. Een lange naam komt op twee of drie rijen.
-   - **iPhone** (nieuw): een telefoon met grote ronde hoeken. Elke letter is een **app-icoontje** met ronde hoeken, in 4 kolommen zoals op een beginscherm. De icoontjes beginnen linksboven, en een halve laatste rij blijft leeg, net als op een echte iPhone. Bovenaan zit het **Dynamic Island**. Onderaan zitten een **dock** met 4 vaste icoontjes (die klikken niet) en de thuisbalk. De icoontjes krijgen om en om twee kleuren. Wil je de laatste rij vol hebben, zet dan onder **Extra's** de *lege app-icoontjes* aan. Die kosten wel een schakelaar per icoontje.
+   - **iPhone** (nieuw): een telefoon met ronde hoeken. Elke letter is een **app-icoontje** met ronde hoeken, net als op een beginscherm. De telefoon **groeit mee met de naam**: hij is 2 tot 4 icoontjes breed en heeft hoogstens 4 rijen letters. De tool kiest zo min mogelijk kolommen, zodat hij altijd hoger is dan breed, zoals een echte telefoon. De icoontjes staan op de gewone toetsafstand en beginnen linksboven; een halve laatste rij blijft leeg. Bovenaan zit het **Dynamic Island** en onderaan de thuisbalk.
+     - Een paar maten (van de telefoon zelf, zonder ophangoogje): *Jo* 6,1 × 10,7 cm (2 kolommen), *Zehra* 6,1 × 12,5 cm, *Jumeyna* en *Rashied* 6,1 × 14,9 cm (2 × 4), een naam van 16 letters 10,8 × 18,9 cm (4 × 4).
+     - **Dock-rij**: onderaan zit een extra rij met **echte klik-toetsen**, elk met een eigen schakelaar, één per kolom (dus 2 tot 6). Bij **Dock-rij** kies je *Uit* (geen dock), *Blanco toetsjes* (lege toetsen) of *Icoontjes*. Bij Icoontjes kies je per toets een pictogram: ❤ hart, 😊 smiley, 🏠 huisje, 📞 telefoon, 💬 chatballon (een tekstballon met een hoorn erin), ⭐ ster, 🎵 muziek of 📷 camera, of *Leeg*. Het pictogram wordt net als een letter in eigen kleur in de toets gezet. Om het dock zit een dun randje.
+     - **Meer dan 16 letters**: dan past het niet meer in 4 × 4 en wordt het vanzelf een **iPad**: 5 of 6 icoontjes breed, 4 rijen, met de dock-rij en een cameraatje bovenaan in plaats van het Dynamic Island. Een naam van 20 letters wordt 14 × 14,9 cm, een naam van 24 letters 16,3 × 14,9 cm. Onder de knoppen staat steeds hoe groot hij wordt. De icoontjes krijgen om en om twee kleuren. Wil je de laatste rij vol hebben, zet dan onder **Extra's** de *lege app-icoontjes* aan. Die kosten wel een schakelaar per icoontje.
    - **Passtest**: één vakje met één toets. Print die eerst.
 4. Kies de **toetsvorm**: **rond bol** (een bolle bovenkant), **rond schaal** (een holle bovenkant, zoals een echte toetsenbordtoets) of **vierkant zacht** (vierkant met ronde hoeken). Bij *Automatisch* krijgen de boog, de regenboog, de regels, het mini-toetsenbord, het huisje, de spelcomputer, de scrabble-tegels en de iPhone vierkante toetsen. De rest krijgt ronde toetsen.
 5. Schuif aan de **maten** in millimeters: toetsmaat, letterhoogte, ruimte tussen de toetsen, bodemdikte, rand en de afronding van de bovenrand.
@@ -42,7 +45,7 @@ Alles draait in je eigen browser. Er wordt niets geüpload en er zijn geen accou
 ## Printen op de Snapmaker U1
 
 1. Open de 3MF in **Snapmaker Orca**. Alles ligt al goed op het printbed.
-2. De kleuren staan per kop klaar. **Kop 1** is de voet (en de standaard), **kop 2** de toetsen (en de besjes van de krans), **kop 3** de letters en **kop 4** de tweede toetskleur, de hulst of de versiering (spatiebalk, dak, schermrand, kruisknop, knopjes en het Dynamic Island). Het scherm van de spelcomputer staat op kop 2. Bij de iPhone staan het dock en de thuisbalk op kop 3 en de dock-icoontjes om en om op kop 2 en kop 4. Zet in Orca het juiste filament op elke kop.
+2. De kleuren staan per kop klaar. **Kop 1** is de voet (en de standaard), **kop 2** de toetsen (en de besjes van de krans), **kop 3** de letters en **kop 4** de tweede toetskleur, de hulst of de versiering (spatiebalk, dak, schermrand, kruisknop, knopjes en het Dynamic Island). Het scherm van de spelcomputer staat op kop 2. Bij de iPhone staan de dockrand en de thuisbalk op kop 3; de dock-toetsen zijn gewone toetsen (kop 2, of om en om 2 en 4) met het pictogram op kop 3. Zet in Orca het juiste filament op elke kop.
 3. Gebruik **PLA**, een laagdikte van **0,2 mm**, 3 wanden en 15 % vulling. Je hebt **geen support** nodig.
 4. De voet print je rechtop. De kraag is een rechte rand en heeft geen support nodig. De toetsen staan **met het steeltje omlaag** op het bed. De bolle of holle bovenkant met de letter wordt als laatste geprint, en de letter volgt de bolling. Binnenin lopen alle plafonds spits toe: onder 45° in de holte en onder 60° boven het kruisgaatje. In de 3MF staat support per onderdeel al **uit**. Kijk in Orca toch even na of bij *Proces → Support* het vinkje **Support inschakelen** (`enable_support`) uit staat. Staat het aan, dan kan de slicer het kleine kruisgaatje vol support zetten, en dan past de toets niet meer op de schakelaar. *Alleen op het bed* helpt hier niet: het kruisgaatje ligt open op het bed.
 5. Kies in Orca bij **Wanden** de *Arachne*-wandgenerator. Daarmee worden kleine letters en de puntjes op de **ë** mooier.
@@ -52,7 +55,7 @@ Alles draait in je eigen browser. Er wordt niets geüpload en er zijn geen accou
 
 Zet onder **Extra's** het vinkje **Gladde toetsen (om te bedrukken met de xTool Omni)** aan. Dat werkt bij alle vormen.
 
-- De toetsen krijgen een **helemaal vlakke, gladde bovenkant**, zonder letters, zonder bolling en zonder holte. In de 3MF zitten dan geen letter-onderdelen.
+- De toetsen krijgen een **helemaal vlakke, gladde bovenkant**, zonder letters, zonder bolling en zonder holte. In de 3MF zitten dan geen letter-onderdelen. Bij de iPhone geldt dat ook voor de dock-toetsen: die zijn dan glad, en de gekozen pictogrammen staan als vectortekening op het printvel.
 - Onder **6. Downloaden** komen er vier knoppen bij:
   - **Omni-printvel SVG**: de letters op ware grootte, precies op de plek van de vakjes in de mal. Er zit een laag *hulplijnen-niet-printen* in, met de omtrek van de mal en de vakjes in het blauw. Lijn die in xTool Studio met de camera uit op de mal, en zet die laag daarna op niet printen.
   - **Omni-printvel PNG** (600, 720 of 300 dpi): alleen de letters, op een doorzichtige achtergrond, precies zo groot als de mal. De maat staat in het bestand (pHYs), net als bij demo 22 en 23. Niet schalen.
@@ -86,14 +89,14 @@ Open **4. Schakelaar en speling**:
 - Met de kraag zijn de toetsen **rond Ø27,5 mm** en **vierkant 22,5 mm**. Ze zijn ongeveer 12,2 mm (rond) of 10,8 mm (vierkant) hoog. De voet is 10,2 mm hoog, met de kraag 18,3 mm. Alles in elkaar is ongeveer 29 mm (rond) of 27,6 mm (vierkant) hoog.
 - De vormen worden daardoor groter. Een cirkel is ongeveer 14 × 15 cm en een ster ongeveer 19 × 23 cm. Bij een ster liggen de toetsen naast de voet op het printbed.
 - Zet je de kraag uit, dan krijg je de kleinere toetsen van eerst terug (rond Ø23, vierkant 19 mm). De schakelaar is dan wel te zien.
-- De versiering van de nieuwe vormen (spatiebalk, dak, scherm, kruisknop, Dynamic Island, dock) ligt op de voet. Ze blijft minstens 1 mm van de toetsen af, ook als je een toets helemaal indrukt. De spatiebalk is 15 mm hoog en zit vast.
+- De versiering van de nieuwe vormen (spatiebalk, dak, scherm, kruisknop, Dynamic Island, dockrand) ligt op de voet. Ze blijft minstens 1 mm van de toetsen af, ook als je een toets helemaal indrukt. De spatiebalk is 15 mm hoog en zit vast.
 - Een paar maten met de kraag aan:
   - het mini-toetsenbord voor *Zehra*: ongeveer 8 × 9 cm;
   - het huisje voor *Jumeyna*: ongeveer 11 × 12 cm;
   - de spelcomputer: ongeveer 9 cm breed en 14 tot 16 cm hoog;
   - de controller: 18 tot 24 cm breed;
   - de scrabble-plank voor *Jumeyna*: ongeveer 18 × 4 cm;
-  - de iPhone: ongeveer 12 × 22 cm. Bij de iPhone staan de icoontjes 4,5 mm uit elkaar, en de schuif *Ruimte tussen toetsen* gaat daar niet lager.
+  - de iPhone: van 6,1 × 10,7 cm (2 letters) tot 10,8 × 18,9 cm (16 letters); de iPad tot 16,3 × 14,9 cm (24 letters). Met ronde toetsen (bol of schaal) wordt alles wat groter; een iPad van 20 letters of meer past dan niet meer in één keer op het bed, print dan de voet en de toetsen apart.
 - Het grammengewicht in het overzicht is voor een **massieve** print. Met 15 % vulling is het veel minder.
 - Een heel lange naam wordt groot. De tool waarschuwt als het niet meer op het printbed (270 × 270 mm) past.
 - Je kunt ook je **eigen lettertype** kiezen (.ttf of .otf). Staat er een letter niet in dat lettertype, dan zegt de tool dat.
