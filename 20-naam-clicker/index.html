@@ -70,7 +70,7 @@
 <body>
 <main>
   <h1>Naam-clicker</h1>
-  <p class="sub">Maak een <b>naam-clicker</b>: elke letter is een eigen toets op een <b>MX-toetsenbordschakelaar</b>, dus elke letter klikt. Zet de letters in een <b>cirkel</b>, <b>hart</b>, <b>boog</b>, op <b>één</b> of <b>twee regels</b>. Je krijgt een 3MF voor de Snapmaker U1 (voet, toetsen en letters in eigen kleuren) en losse STL's. Alles gebeurt in je eigen browser.</p>
+  <p class="sub">Maak een <b>naam-clicker</b>: elke letter is een eigen toets op een <b>MX-toetsenbordschakelaar</b>, dus elke letter klikt. Zet de letters in een <b>cirkel</b>, <b>hart</b>, <b>boog</b>, op een <b>mini-toetsenbord</b>, in een <b>huisje</b>, een <b>spelcomputer</b>, een <b>controller</b>, als <b>scrabble-tegels</b>, of op <b>één</b> of <b>twee regels</b>. Je krijgt een 3MF voor de Snapmaker U1 (voet, toetsen en letters in eigen kleuren) en losse STL's. Alles gebeurt in je eigen browser.</p>
   <div class="layout">
     <div>
       <div class="card">
@@ -91,6 +91,11 @@
             <button type="button" data-v="regenboog">🌈 Regenboog</button>
             <button type="button" data-v="lijn">▭ Eén regel</button>
             <button type="button" data-v="tweeregels">☰ Twee regels</button>
+            <button type="button" data-v="toetsenbord">⌨ Mini-toetsenbord</button>
+            <button type="button" data-v="huisje">🏠 Huisje</button>
+            <button type="button" data-v="gameboy">👾 Spelcomputer</button>
+            <button type="button" data-v="controller">🎮 Controller</button>
+            <button type="button" data-v="scrabble">🔤 Scrabble-tegels</button>
             <button type="button" data-v="test">🔧 Passtest</button>
           </div></div>
           <div><div class="hint" style="margin-bottom:4px">Letters</div><div class="seg" id="orient">
@@ -135,6 +140,8 @@
           <label class="row"><input type="checkbox" id="loop" checked> Sleutelhanger-oogje</label>
           <label class="row" id="fillLabel"><input type="checkbox" id="fill" checked> Verdiepte middenplaat (cirkel en hart)</label>
           <label class="row" id="centerLabel"><input type="checkbox" id="centerKey" checked> Hartjestoets in het midden (extra schakelaar)</label>
+          <label class="row" id="spacebarLabel"><input type="checkbox" id="spacebar" checked> Mini-toetsenbord: vaste spatiebalk (klikt niet, eigen kleur)</label>
+          <label class="row" id="fillKeysLabel"><input type="checkbox" id="fillKeys" checked> Mini-toetsenbord: onderste rij aanvullen met lege toetsen (extra schakelaars)</label>
           <label class="row" id="standLabel"><input type="checkbox" id="stand" checked> Regenboog: losse standaard om rechtop te zetten</label>
           <label class="row"><input type="checkbox" id="collar" checked> Switch verbergen (kraag): een rand om elke schakelaar, de toets valt eroverheen</label>
           <label class="row"><input type="checkbox" id="pushHole"> Uitdrukgaatje onder elke schakelaar (onderkant niet meer dicht)</label>
@@ -150,7 +157,7 @@
             <label><input type="color" id="c1" value="#ffffff"> T1 voet</label>
             <label><input type="color" id="c2" value="#f4a6c9"> T2 toets</label>
             <label><input type="color" id="c3" value="#7b2d8e"> T3 letter</label>
-            <label><input type="color" id="c4" value="#8fd3f4"> T4 toets 2 / hulst</label>
+            <label><input type="color" id="c4" value="#8fd3f4"> T4 toets 2 / versiering</label>
           </div>
         </div></div>
       </div>
@@ -194,7 +201,7 @@
             <button class="btn" id="dlLetters" type="button" disabled>STL letters</button>
           </div>
           <ul class="hint" style="line-height:1.55; padding-left:18px">
-            <li>In de 3MF is de <b>voet</b> een object op kop 1. Elke <b>toets</b> is een eigen object met twee delen: toets (kop 2, of om en om 2 en 4) en letter (kop 3).</li>
+            <li>In de 3MF is de <b>voet</b> een object op kop 1, met de versiering (spatiebalk, dak, scherm, kruisknop of hulst) als eigen deel op kop 4 (het scherm op kop 2). Elke <b>toets</b> is een eigen object met twee delen: toets (kop 2, of om en om 2 en 4) en letter (kop 3).</li>
             <li>De toetsen staan <b>met het steeltje omlaag</b> op het bed; de bolle bovenkant met de letter wordt als laatste geprint. Binnenin lopen alle plafonds spits toe (holte 45°, kruisgaatje 60°). In de 3MF staat support per onderdeel al uit; controleer in Orca dat <b>Support inschakelen</b> uit staat, anders komt er support in het kruisgaatje.</li>
             <li>Met <b>Switch verbergen (kraag)</b> valt de rok van de toets over een rand om de schakelaar. Wil je schakelaars later wisselen, zet dan de uitdrukgaatjes aan: met de kraag past een schakelaartrekker er niet meer langs.</li>
             <li><b>PLA</b>, laagdikte <b>0,2 mm</b> (de bovenste 3 lagen zijn de letter), 3 wanden, 15 % vulling.</li>

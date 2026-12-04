@@ -5,7 +5,7 @@
 
 export const DEFAULTS = {
   name: 'Sigviënnely',
-  layout: 'cirkel',     // cirkel | hart | ster | krans | wolk | bloem | boog | regenboog | lijn | tweeregels | test
+  layout: 'cirkel',     // cirkel | hart | ster | krans | wolk | bloem | boog | regenboog | lijn | tweeregels | toetsenbord | huisje | gameboy | controller | scrabble | test
   orient: 'auto',       // auto | rechtop | meedraaien
   upper: false,
   capStyle: 'auto',     // auto | bol | schaal | vierkant
@@ -21,6 +21,8 @@ export const DEFAULTS = {
   fillet: 1.2,          // afronding bovenrand van de voet
   loop: true,
   stand: true,          // regenboog: losse standaard
+  spacebar: true,       // mini-toetsenbord: vaste spatiebalk (klikt niet)
+  fillKeys: true,       // mini-toetsenbord: onderste rij aanvullen met lege toetsen
   pushHole: false,
   collar: true,         // 'Switch verbergen (kraag)': rand om elke schakelaar, de rok van de toets valt eroverheen
   press: 0,             // alleen voor het 3D-beeld: 0 = in rust, 1 = helemaal ingedrukt
@@ -57,6 +59,11 @@ export const LAYOUTS = {
   regenboog: { name: 'Regenboog', closed: false, round: false },
   lijn: { name: 'Eén regel', closed: false, round: false },
   tweeregels: { name: 'Twee regels', closed: false, round: false },
+  toetsenbord: { name: 'Mini-toetsenbord', closed: false, round: false, grid: true },
+  huisje: { name: 'Huisje', closed: false, round: false, grid: true },
+  gameboy: { name: 'Spelcomputer', closed: false, round: false, grid: true },
+  controller: { name: 'Controller', closed: false, round: true, grid: true },
+  scrabble: { name: 'Scrabble-tegels', closed: false, round: false, grid: true },
   test: { name: 'Passtest', closed: false, round: false },
 };
 
@@ -125,11 +132,110 @@ function curveSampler(base) {
   return { L, at, normal };
 }
 
+// ---------- rastervormen: mini-toetsenbord, huisje, spelcomputer, controller, scrabble ----------
+// Letters in rechte rijen (zoals een toetsenbordje). De voet krijgt per vorm een eigen omtrek, en sommige vormen
+// krijgen vaste versiering in een eigen kleur (spatiebalk, scherm, dak, kruisknop). Versiering ligt altijd buiten
+// de rok van de toetsen, dus de toetsen kunnen vrij in- en uitveren.
+const SCRABBLE_NL = { A: 1, B: 3, C: 5, D: 2, E: 1, F: 4, G: 3, H: 4, I: 1, J: 4, K: 3, L: 3, M: 3, N: 1, O: 1, P: 3, Q: 10, R: 2, S: 2, T: 2, U: 4, V: 4, W: 5, X: 8, Y: 8, Z: 4 };
+export function scrabblePoints(ch) { const b = String(ch).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); return SCRABBLE_NL[b] ?? null; }
+export const SPACE_H = 15;   // hoogte vaste spatiebalk boven de voet (toetsen in rust ca. 17 mm, ingedrukt ca. 13 mm)
+function gridSlots(chars, o, L, p) {
+  const cs = chars.slice(); while (cs.length && !cs[0].trim()) cs.shift(); while (cs.length && !cs[cs.length - 1].trim()) cs.pop();
+  const n = cs.length; let cols;
+  if (L === 'toetsenbord') cols = n <= 3 ? n : n <= 8 ? Math.ceil(n / 2) : Math.ceil(n / 3);
+  else if (L === 'huisje') cols = n <= 3 ? n : n <= 6 ? 3 : n <= 12 ? 4 : 5;
+  else if (L === 'gameboy') cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
+  else if (L === 'controller') cols = n <= 7 ? n : Math.ceil(n / (n <= 14 ? 2 : n <= 21 ? 3 : 4));   // één rij, lange namen in meer rijen
+  else cols = n <= 8 ? n : Math.ceil(n / (n <= 16 ? 2 : 3));   // scrabble: één rij, lange namen in 2 of 3 rijen
+  const rows = []; for (let i = 0; i < n; i += cols) rows.push(cs.slice(i, i + cols));
+  const fillBlank = L === 'toetsenbord' && o.fillKeys;
+  const slots = [], rowSlots = [];
+  rows.forEach((r, j) => {
+    const y = (rows.length - 1) * p / 2 - j * p; const cnt = fillBlank ? cols : r.length; const rs = [];
+    for (let i = 0; i < cnt; i++) { const c = r[i]; const empty = c === undefined || !c.trim();
+      const s = { x: (i - (cnt - 1) / 2) * p, y, rot: 0, ch: empty ? (fillBlank ? '·' : null) : c, blank: empty && fillBlank };
+      if (L === 'scrabble' && !empty) s.points = scrabblePoints(c);
+      slots.push(s); rs.push(s); }
+    rowSlots.push(rs);
+  });
+  return { slots, closed: false, rows: rowSlots, grid: true, cols };
+}
+// afgeronde rechthoek met per hoek een eigen straal: [linksonder, rechtsonder, rechtsboven, linksboven]
+function rrPts(x0, y0, x1, y1, r) {
+  const rs = Array.isArray(r) ? r : [r, r, r, r]; const P = [];
+  const C = [[x0 + rs[0], y0 + rs[0], 180], [x1 - rs[1], y0 + rs[1], 270], [x1 - rs[2], y1 - rs[2], 0], [x0 + rs[3], y1 - rs[3], 90]];
+  C.forEach(([cx, cy, a0], i) => { const rr = Math.max(0.2, rs[i]); for (let j = 0; j <= 16; j++) { const a = (a0 + j * 90 / 16) * Math.PI / 180; P.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]); } });
+  return P;
+}
+function gridGeom(W, lay, o, T, keysAll) {
+  const { CrossSection } = W; const L = o.layout;
+  const FW = o.key + 2 * o.rim; const p = o.key + o.spacing;
+  const ks = keysAll; const xs = ks.map((s) => s.x), ys = ks.map((s) => s.y);
+  const kx0 = Math.min(...xs), kx1 = Math.max(...xs), ky0 = Math.min(...ys), ky1 = Math.max(...ys);
+  const x0 = kx0 - FW / 2, x1 = kx1 + FW / 2, y0 = ky0 - FW / 2, y1 = ky1 + FW / 2;
+  const P = (pts) => T(polyCS(W, pts));
+  const rr = (a, b, c, d, r) => P(rrPts(a, b, c, d, r));
+  const smooth = (cs, r) => T(T(cs.offset(r, 'Round', 2, SEG)).offset(-r, 'Round', 2, SEG));   // holle hoeken rond
+  const ease = (cs, r) => T(T(cs.offset(-r, 'Round', 2, SEG)).offset(r, 'Round', 2, SEG));    // bolle hoeken rond
+  const slab = (cs, z, h) => T(T(cs.extrude(h)).translate([0, 0, z]));
+  const inside = (cs, f) => T(cs.offset(-(f + 0.8), 'Round', 2, SEG));    // binnen de afgeronde bovenrand
+  const keyFree = (cs, extra = 0.6) => T(cs.subtract(T(CrossSection.union(ks.map((k) => T(T(rsq(W, FW + 2 * extra, 3)).translate([k.x, k.y])))))));
+  const g = { outline: null, tab: null, deco: () => [], roofKey: null, ridge: null, ridgeH: 0, x0, x1, y0, y1 };
+  if (L === 'toetsenbord') {
+    const pad = 3; let yb = y0, bar = null;
+    if (o.spacebar) { const by = ky0 - p; bar = rr(kx0 - o.key / 2, by - o.key / 2, kx1 + o.key / 2, by + o.key / 2, 3); yb = by - FW / 2; }
+    g.outline = rr(x0 - pad, yb - pad, x1 + pad, y1 + pad, 7);
+    g.tab = { P: [0, y1 + pad - FW / 2], dir: [0, 1] };   // oogje midden boven, waar bij een echt toetsenbord de kabel zit
+    if (bar) g.deco = (baseH) => [{ m: T(filletPrism(W, bar, SPACE_H, 1.5, T).translate([0, 0, baseH])), nm: 'Spatiebalk', ex: 4 }];
+  } else if (L === 'huisje') {
+    const pad = 3, e = 6; const wx0 = x0 - pad, wx1 = x1 + pad, wy0 = y0 - pad, wy1 = y1 + pad;
+    const walls = rr(wx0, wy0, wx1, wy1, [4, 4, 1, 1]);
+    const Wr = (wx1 - wx0) + 2 * e, cx = (wx0 + wx1) / 2;
+    const q = (FW + 6) / Wr; const canKey = q < 0.75;
+    const roofH = Math.max(Wr * 0.42, canKey ? (FW + 3) / (1 - q) + 2 : 0, 24);
+    const roof = ease(P([[wx0 - e, wy1 - 1], [wx1 + e, wy1 - 1], [cx, wy1 + roofH]]), 2.5);
+    const chx = cx + Wr * 0.2; const chim = rr(chx, wy1 + roofH * 0.3, chx + 9, wy1 + roofH * 0.86, 1.5);
+    g.outline = smooth(T(CrossSection.union([walls, roof, chim])), 1.5);
+    if (canKey && o.centerKey) g.roofKey = { x: cx, y: wy1 + 2.5 + FW / 2, rot: 0, ch: '♥', symbol: true };
+    g.tab = { P: [cx, wy1 + roofH - FW / 2], dir: [0, 1] };
+    g.deco = (baseH, f) => { let d = T(inside(g.outline, f).intersect(T(rr(wx0 - e - 20, wy1 + 1.2, wx1 + e + 20, wy1 + roofH + 30, 0.5))));
+      if (g.roofKey) d = T(d.subtract(T(T(rsq(W, FW + 1.2, 3)).translate([g.roofKey.x, g.roofKey.y]))));
+      return [{ m: slab(d, baseH, 1.0), nm: 'Dak', ex: 4 }]; };
+  } else if (L === 'gameboy') {
+    const pad = 6; const bx0 = Math.min(x0 - pad, -36), bx1 = Math.max(x1 + pad, 36);
+    const sw0 = bx1 - bx0 - 2 * pad; const scrH = Math.max(36, Math.min(sw0 * 0.62, 70));
+    const sy0 = y1 + 6, sy1 = sy0 + scrH; const top = sy1 + 9, bot = y0 - 12;
+    g.outline = rr(bx0, bot, bx1, top, [5, 24, 5, 5]);
+    const bezel = rr(bx0 + pad, sy0, bx1 - pad, sy1, [3, 12, 3, 3]);
+    const disp = rr(bx0 + pad + 8, sy0 + 7, bx1 - pad - 8, sy1 - 6, 1.5);
+    g.tab = { P: [bx0 + 14, top - FW / 2], dir: [0, 1] };
+    g.deco = (baseH) => [{ m: slab(T(bezel.subtract(disp)), baseH, 0.8), nm: 'Schermrand', ex: 4 }, { m: slab(disp, baseH, 0.8), nm: 'Scherm', ex: 2 }];
+  } else if (L === 'controller') {
+    const pad = 4; const rx0 = x0 - pad, rx1 = x1 + pad, ry0 = y0 - pad, ry1 = y1 + pad;
+    const rect = rr(rx0, ry0, rx1, ry1, 10);
+    const Rg = 26; const lc = [rx0 + 12, ry0 - 15], rc = [rx1 - 12, ry0 - 15];
+    const grip = (c, sgn) => T(CrossSection.hull([T(T(circ(W, Rg)).translate(c)), T(T(circ(W, 16)).translate([c[0] + sgn * 14, ry0 + 8]))]));
+    g.outline = smooth(T(CrossSection.union([rect, grip(lc, 1), grip(rc, -1)])), 10);
+    g.tab = { P: [0, ry1 - FW / 2], dir: [0, 1] };
+    g.deco = (baseH) => {
+      const dpad = T(CrossSection.union([rr(lc[0] - 10, lc[1] - 3.4, lc[0] + 10, lc[1] + 3.4, 1.2), rr(lc[0] - 3.4, lc[1] - 10, lc[0] + 3.4, lc[1] + 10, 1.2)]));
+      const btn = T(CrossSection.union([[0, 7.5], [7.5, 0], [0, -7.5], [-7.5, 0]].map(([dx, dy]) => T(T(circ(W, 3.6)).translate([rc[0] + dx, rc[1] + dy])))));
+      return [{ m: slab(keyFree(dpad), baseH, 1.2), nm: 'Kruisknop', ex: 4 }, { m: slab(keyFree(btn), baseH, 1.2), nm: 'Knopjes', ex: 4 }]; };
+  } else if (L === 'scrabble') {
+    const ridgeD = 7; const rx0 = x0 - 2, rx1 = x1 + 2;
+    g.outline = rr(rx0, y0 - 2, rx1, y1 + 0.8 + ridgeD, 4);
+    g.ridge = rr(rx0, y1 + 0.8, rx1, y1 + 0.8 + ridgeD, 3); g.ridgeH = 9;   // achterrand van het plankje
+    g.tab = { P: [kx0, (y0 + y1) / 2], dir: [-1, 0] };
+  }
+  return g;
+}
+
 // ---------- indeling ----------
 function layoutSlots(chars, o, round) {
   const p = o.key + o.spacing; const L = o.layout;
   const meedraaien = o.orient === 'meedraaien' || (o.orient === 'auto' && (L === 'boog' || L === 'regenboog'));
   const rotFor = (deg) => (meedraaien ? deg : 0);
+  if (LAYOUTS[L] && LAYOUTS[L].grid) return gridSlots(chars, o, L, p);
   if (L === 'test') return { slots: [{ x: 0, y: 0, rot: 0, ch: chars.find((c) => c.trim()) || 'S' }], closed: false };
   if (L === 'lijn' || L === 'tweeregels') {
     let rows = [chars];
@@ -251,6 +357,7 @@ function capSolid(W, o, round, style, ceil, T, minTop = 0) {
 // ---------- hoofdfunctie ----------
 export function buildClicker(W, font, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
+  if (o.layout === 'scrabble') o.upper = true;   // scrabble-tegels hebben altijd hoofdletters
   const { CrossSection, Manifold } = W;
   const trash = []; const T = T_(trash);
   const sw = SWITCHES[o.sw] || SWITCHES.mx;
@@ -290,6 +397,8 @@ export function buildClicker(W, font, opts = {}) {
       const c = { x: cx, y: o.layout === 'hart' ? cy + 3 : cy, rot: 0, ch: '♥', symbol: true };
       if (!overlaps(W, [...keys, c], o.key + 4, round, true)) center = c; else warn.push('Geen plek voor de hartjestoets in het midden.');
     }
+    let gridG = null;
+    if (lay.grid) { gridG = gridGeom(W, lay, o, T, keys); if (gridG.roofKey) center = gridG.roofKey; }
     const allKeys = center ? [...keys, center] : keys;
 
     // --- voet: omtrek (2D) ---
@@ -344,6 +453,8 @@ export function buildClicker(W, font, opts = {}) {
         const barW = b.max[0] - b.min[0], y0 = b.min[1] - 12, y1 = yEnd;
         parts.push(T(T(T(rsq(W, 10, 0.6)).scale([barW / 10, (y1 - y0) / 10])).translate([(b.min[0] + b.max[0]) / 2, (y0 + y1) / 2])));
       }
+    } else if (lay.grid) {
+      parts.push(gridG.outline); outlineFull = gridG.outline;
     } else if (L === 'lijn' || L === 'tweeregels') {
       for (const rs of lay.rows) if (rs.length) {
         const a = T(kshape(W, round, FW, fr)); const first = rs[0], last = rs[rs.length - 1];
@@ -357,6 +468,7 @@ export function buildClicker(W, font, opts = {}) {
       if (lay.closed) { const gq = lay.gap(scale); P = gq.pos; dir = gq.dir; }
       else { const f = slots[0]; const s2 = slots[1] || { x: f.x + 1, y: f.y }; const d = [f.x - s2.x, f.y - s2.y]; const l = Math.hypot(d[0], d[1]) || 1; dir = [d[0] / l, d[1] / l]; P = [f.x, f.y]; if (L === 'tweeregels') dir = [-1, 0];
         if (L === 'lijn') { const span = Math.abs(slots[slots.length - 1].x - f.x) + FW; if (span + 22 > 266) dir = [0, 1]; } }   // lange regel: oogje boven de eerste letter, anders past hij niet op het bed
+      if (gridG && gridG.tab) { P = gridG.tab.P; dir = gridG.tab.dir; }
       const body = T(CrossSection.union(parts));
       let ok = false;
       for (let off = FW / 2 + bandOuterExtra + 2; off <= FW / 2 + bandOuterExtra + 40 && !ok; off += 0.5) {
@@ -376,6 +488,7 @@ export function buildClicker(W, font, opts = {}) {
     const baseH = o.floor + sw.below;
     const f = o.fillet;
     let base = filletPrism(W, ring, baseH, f, T);
+    if (gridG && gridG.ridge) base = T(base.add(filletPrism(W, gridG.ridge, baseH + gridG.ridgeH, Math.max(f, 1), T)));
     let fillInfo = null;
     if (lay.closed && outlineFull) {
       if (LD.fill === 'verdiept' && o.fill && !center) { base = T(base.add(filletPrism(W, outlineFull, baseH, f, T))); fillInfo = 'vol'; }
@@ -433,6 +546,9 @@ export function buildClicker(W, font, opts = {}) {
       decoLeaves = T(T(Lc.extrude(1.0)).translate([0, 0, baseH]));
       decoBerries = T(T(Bc.extrude(1.4)).translate([0, 0, baseH]));
     }
+
+    // rastervormen: vaste versiering in eigen kleur (spatiebalk, scherm, dak, kruisknop)
+    const extras = gridG ? gridG.deco(baseH, f) : [];
 
     // regenboog-standaard (los onderdeel): blok met een schuine sleuf waar de voetbalk in staat
     let standM = null;
@@ -507,11 +623,22 @@ export function buildClicker(W, font, opts = {}) {
     for (const g of glyphs.values()) { const b = bboxOf(g); yMin = Math.min(yMin, b.min[1]); yMax = Math.max(yMax, b.max[1]); wMax = Math.max(wMax, b.max[0] - b.min[0]); }
     const usable = round ? (o.key - 6) * 0.86 : o.key - 6;
     let s = o.textH / (yMax - yMin);
+    if (o.layout === 'scrabble') s = Math.min(s, 10.5 / (yMax - yMin));   // ruimte voor het puntengetal
     if (s * (yMax - yMin) > usable) s = usable / (yMax - yMin);
     if (s * wMax > usable) { s = usable / wMax; warn.push('Letters iets kleiner gemaakt zodat de breedste letter past.'); }
     const yMid = (yMin + yMax) / 2;
     const face = T(round ? circ(W, o.key / 2 - 2.6) : rsq(W, o.key - 5, 2.5));
-    const letterCS = (c) => {
+    // scrabble: puntengetal rechtsonder op de tegel
+    const digitCS = (str, h) => { let x = 0; const polys = [];
+      for (const ch of str) { const gg = glyphContours(font, ch, em); if (!gg) return null; const b = bboxOf(gg); for (const q of gg) polys.push(q.map(([a, c]) => [a - b.min[0] + x, c])); x += (b.max[0] - b.min[0]) + 8; }
+      const cs = T(new CrossSection(polys, 'NonZero')); const bb = cs.bounds(); const k = h / (bb.max[1] - bb.min[1]);
+      return T(T(cs.translate([-(bb.min[0] + bb.max[0]) / 2, -(bb.min[1] + bb.max[1]) / 2])).scale([k, k])); };
+    const letterCS = (c, pts) => {
+      if (pts) { const dcs = digitCS(String(pts), 4.6); const g0 = glyphs.get(c); const b = bboxOf(g0); const half = (o.key - 5) / 2;
+        const lcs = T(T(T(new CrossSection(g0, 'NonZero')).translate([-(b.min[0] + b.max[0]) / 2, -yMid])).scale([s, s]));
+        const parts2 = [T(lcs.translate([-1.3, 1.1]))];
+        if (dcs) { const db = dcs.bounds(); parts2.push(T(dcs.translate([half - 1.0 - db.max[0], -half + 1.0 - db.min[1]]))); }
+        return T(T(T(CrossSection.union(parts2)).simplify(0.005)).intersect(face)); }
       if (c === '♥') { const hp = T(new CrossSection([heartPts(1)], 'NonZero')); const b = hp.bounds(); const k = (o.key - 9) / Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]);
         return T(T(T(hp.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2])).scale([k, k])).intersect(face)); }
       const g = glyphs.get(c); const b = bboxOf(g);
@@ -524,8 +651,8 @@ export function buildClicker(W, font, opts = {}) {
     const lowTop = T(outer.translate([0, 0, -d])), lowEng = T(outer.translate([0, 0, -0.8]));
     const caps = []; const thin = [];
     allKeys.forEach((k, i) => {
-      const Lcs = letterCS(k.ch);
-      const isl = Lcs.decompose().filter((p) => { trash.push(p); return p.area() > 0.3; });
+      const Lcs = k.blank ? null : letterCS(k.ch, k.points);
+      const isl = !Lcs ? [] : Lcs.decompose().filter((p) => { trash.push(p); return p.area() > 0.3; });
       const Lc = isl.length ? T(CrossSection.union(isl)) : null;
       if (Lc) { const sh = T(Lc.offset(-0.25, 'Round', 2, 16)); const n0 = isl.length; const n1 = sh.decompose().map((p) => { trash.push(p); return p; }).length; if (n1 < n0 || sh.isEmpty()) thin.push(k.ch); }
       let body = capShell, letter = null;
@@ -535,7 +662,7 @@ export function buildClicker(W, font, opts = {}) {
         if (o.label === 'gegraveerd') body = T(capShell.subtract(T(prism.subtract(lowEng))));
         else { const cutter = T(prism.subtract(lowTop)); letter = T(capShell.intersect(cutter)); body = T(capShell.subtract(cutter)); }
       }
-      caps.push({ ch: k.ch, slot: k, body, letter, symbol: !!k.symbol, nIslands: isl.length });
+      caps.push({ ch: k.ch, slot: k, body, letter, symbol: !!k.symbol, blank: !!k.blank, nIslands: isl.length });
     });
     if (thin.length) warn.push('Dunne lijntjes (< 0,5 mm) in: ' + [...new Set(thin)].join(' ') + '. Maak de letters groter.');
 
@@ -554,6 +681,7 @@ export function buildClicker(W, font, opts = {}) {
     const bb = base.boundingBox(); const bw = bb.max[0] - bb.min[0], bh = bb.max[1] - bb.min[1];
     const baseP = T(base.translate([-(bb.min[0] + bb.max[0]) / 2, -bb.min[1], 0]));
     const decoP = [decoLeaves, decoBerries].map((m) => (m ? T(m.translate([-(bb.min[0] + bb.max[0]) / 2, -bb.min[1], 0])) : null));
+    const extrasP = extras.map((e) => ({ ...e, m: T(e.m.translate([-(bb.min[0] + bb.max[0]) / 2, -bb.min[1], 0])) }));
     let y = -g; let standP = null;
     if (standM) { const sb = standM.boundingBox(); standP = T(standM.translate([-(sb.min[0] + sb.max[0]) / 2, y - sb.max[1], 0])); y -= (sb.max[1] - sb.min[1]) + g; }
     const cell = o.key + g;
@@ -582,19 +710,19 @@ export function buildClicker(W, font, opts = {}) {
     const capPreview = { body: mesh(caps[0].body), letter: mesh(caps[0].letter), sw: mesh(T(T(swParts[0].translate([-allKeys[0].x, -allKeys[0].y, -baseH - skirtGap])).rotate([0, 0, -allKeys[0].rot]))),
       collar: colOne ? mesh(T(colOne.translate([0, 0, -baseH - skirtGap]))) : null };
     const out = {
-      base: mesh(base), deco: { leaves: mesh(decoLeaves), berries: mesh(decoBerries) }, stand: mesh(standM),
+      base: mesh(base), deco: { leaves: mesh(decoLeaves), berries: mesh(decoBerries), extra: extras.map((e) => ({ mesh: mesh(e.m), nm: e.nm, ex: e.ex })) }, stand: mesh(standM),
       assembled: assembled.map((a) => ({ body: mesh(a.body), letter: mesh(a.letter) })),
       switches: mesh(switchesM), capPreview,
-      plate: { base: mesh(mv(baseP)), leaves: mesh(mv(decoP[0])), berries: mesh(mv(decoP[1])), stand: mesh(mv(standP)),
-        caps: printed.map((c, i) => ({ body: mesh(mv(c.body)), letter: mesh(mv(c.letter)), ch: caps[i].ch, symbol: caps[i].symbol })) },
+      plate: { base: mesh(mv(baseP)), leaves: mesh(mv(decoP[0])), berries: mesh(mv(decoP[1])), stand: mesh(mv(standP)), extra: extrasP.map((e) => ({ mesh: mesh(mv(e.m)), nm: e.nm, ex: e.ex })),
+        caps: printed.map((c, i) => ({ body: mesh(mv(c.body)), letter: mesh(mv(c.letter)), ch: caps[i].ch, symbol: caps[i].symbol, blank: caps[i].blank })) },
     };
     const one = (m) => m.decompose().map((x) => { trash.push(x); return x; }).length === 1;
     const solids = [out.plate.base, out.plate.stand, ...out.plate.caps.map((c) => c.body)].filter(Boolean);
-    const checks = [...solids, out.plate.leaves, out.plate.berries, ...out.plate.caps.map((c) => c.letter)].filter(Boolean).map(checkMesh);
-    const vol = { base: base.volume() + (standM ? standM.volume() : 0), caps: caps.reduce((a, c) => a + c.body.volume(), 0), letters: caps.reduce((a, c) => a + (c.letter ? c.letter.volume() : 0), 0) + (decoLeaves ? decoLeaves.volume() + decoBerries.volume() : 0) };
+    const checks = [...solids, out.plate.leaves, out.plate.berries, ...out.plate.extra.map((e) => e.mesh), ...out.plate.caps.map((c) => c.letter)].filter(Boolean).map(checkMesh);
+    const vol = { base: base.volume() + (standM ? standM.volume() : 0), caps: caps.reduce((a, c) => a + c.body.volume(), 0), letters: caps.reduce((a, c) => a + (c.letter ? c.letter.volume() : 0), 0) + (decoLeaves ? decoLeaves.volume() + decoBerries.volume() : 0) + extras.reduce((a, e) => a + e.m.volume(), 0) };
     const box = (m) => { const b = m.boundingBox(); return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]; };
     const info = {
-      letters: letters.length, switches: allKeys.length, keycaps: caps.length, center: !!center, style, round,
+      letters: letters.length, blanks: allKeys.filter((k) => k.blank).length, extras: extras.map((e) => e.nm), switches: allKeys.length, keycaps: caps.length, center: !!center, style, round,
       baseSize: box(base), standSize: standM ? box(standM) : null, capSize: [o.key, o.key, zTop], baseH, capH: zTop, assembledH: baseH + skirtGap + zTop, collar: !!o.collar, collarH: o.collar ? collarH : 0,
       fitsBed, fitsBase, layout: o.layout, scale, textMM: s * (yMax - yMin), fill: fillInfo, tab: !!tab,
       volumes: vol, grams: { base: vol.base / 1000 * 1.24, caps: vol.caps / 1000 * 1.24, letters: vol.letters / 1000 * 1.24 },
@@ -678,11 +806,12 @@ export function to3MF(r, name = 'Naam-clicker', colors = ['#FFFFFF', '#F4A6C9', 
   const bp = [part(r.plate.base, 'Voet', 1)];
   if (r.plate.leaves) bp.push(part(r.plate.leaves, 'Hulstblaadjes', 4));
   if (r.plate.berries) bp.push(part(r.plate.berries, 'Besjes', 2));
+  for (const e of (r.plate.extra || [])) if (e.mesh) bp.push(part(e.mesh, e.nm, e.ex));
   group('Voet', bp);
   if (r.plate.stand) group('Standaard', [part(r.plate.stand, 'Standaard', 1)]);
   const alt = r.opts.colors === 'omenom';
   r.plate.caps.forEach((c, i) => {
-    const ex = alt && i % 2 ? 4 : 2; const label = c.symbol ? 'hartje' : c.ch;
+    const ex = alt && i % 2 ? 4 : 2; const label = c.symbol ? 'hartje' : c.blank ? 'leeg' : c.ch;
     const ps = [part(c.body, `Toets ${i + 1} ${label}`, ex)]; if (c.letter) ps.push(part(c.letter, `Letter ${i + 1} ${label}`, 3));
     group(`Toets ${i + 1} ${label}`, ps);
   });

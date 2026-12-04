@@ -9,7 +9,11 @@ const nl = (x, d = 1) => Number(x).toLocaleString('nl-NL', { minimumFractionDigi
 const cc = window.__cc = { ready: false, busy: false, info: null, error: null, builds: 0 };
 let wasm = null, result = null, font = null; const fontCache = {};
 const state = { layout: 'cirkel', orient: 'auto', capStyle: 'auto', label: 'verzonken', colors: 'gelijk', view: 'samen' };
-const ROUND = ['cirkel', 'hart', 'ster', 'krans', 'wolk', 'bloem'];
+const ROUND = ['cirkel', 'hart', 'ster', 'krans', 'wolk', 'bloem', 'controller'];
+// kleuren die bij een vorm horen (T1 voet, T2 toets, T3 letter, T4 toets 2 / versiering)
+const DEFCOLS = ['#ffffff', '#f4a6c9', '#7b2d8e', '#8fd3f4'];
+const PRESETS = { krans: ['#ffffff', '#d62828', '#ffffff', '#2e8b57'], toetsenbord: ['#3a3f4b', '#f2f2f2', '#3a3f4b', '#f4a6c9'], huisje: ['#f6e7c8', '#ffffff', '#b23a48', '#b23a48'],
+  gameboy: ['#c8c8c0', '#9bbc0f', '#1f2a10', '#3c3f45'], controller: ['#3a3d46', '#ffffff', '#3a3d46', '#e63946'], scrabble: ['#a8743f', '#f2e2b8', '#222222', '#d9c08c'] };
 const isRound = () => state.capStyle === 'auto' ? ROUND.includes(state.layout) : state.capStyle !== 'vierkant';
 
 function setStatus(html, cls = '') { const s = $('status'); s.innerHTML = html; s.className = 'status ' + cls; }
@@ -19,9 +23,9 @@ for (const g of ['layout', 'orient', 'capStyle', 'label', 'colors', 'view']) {
   $(g).addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     $(g).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); state[g] = b.dataset.v;
-    if (g === 'layout' && (b.dataset.v === 'krans') !== !!state.xmas) { // kerstkleuren voor de krans (en weer terug)
-      state.xmas = b.dataset.v === 'krans';
-      const cols = state.xmas ? ['#ffffff', '#d62828', '#ffffff', '#2e8b57'] : ['#ffffff', '#f4a6c9', '#7b2d8e', '#8fd3f4'];
+    if (g === 'layout' && (PRESETS[b.dataset.v] || state.preset) && b.dataset.v !== state.preset) { // kleuren die bij de vorm horen (en weer terug)
+      state.preset = PRESETS[b.dataset.v] ? b.dataset.v : null;
+      const cols = PRESETS[b.dataset.v] || DEFCOLS;
       ['c1', 'c2', 'c3', 'c4'].forEach((id, i) => { $(id).value = cols[i]; mats[i].color.set(cols[i]); });
     }
     if (g === 'layout' || g === 'capStyle') { // toetsmaat passend bij ronde of vierkante toetsen
@@ -35,14 +39,15 @@ state.lastRound = true;
 const sliders = { fillet: mm, key: (v) => mm(v) + (isRound() ? ' doorsnede' : ' breed') + ' (minimaal ' + nl(keySizes(isRound(), $('collar').checked).min, 1) + ')', textH: (v) => mm(v) + ' van de hoogste tot de laagste letterpunt', spacing: mm, arc: (v) => nl(v, 0) + '°', floor: mm, rim: mm,
   cut: (v) => mm(v) + ' (standaard 14)', plateT: (v) => mm(v) + ' (standaard 1,5)', holeTol: mm, stemTol: mm };
 for (const [id, fmt] of Object.entries(sliders)) { const upd = () => { $(id + 'Val').textContent = fmt(+$(id).value); }; upd(); $(id).addEventListener('input', () => { upd(); schedule(); }); }
-for (const id of ['upper', 'loop', 'fill', 'centerKey', 'pushHole', 'stand']) $(id).addEventListener('change', () => { syncOff(); schedule(); });
+for (const id of ['upper', 'loop', 'fill', 'centerKey', 'pushHole', 'stand', 'spacebar', 'fillKeys']) $(id).addEventListener('change', () => { syncOff(); schedule(); });
 $('collar').addEventListener('change', () => { $('key').value = keySizes(isRound(), $('collar').checked).def; $('key').dispatchEvent(new Event('input')); });
 $('name').addEventListener('input', schedule);
 for (const id of ['c1', 'c2', 'c3', 'c4']) $(id).addEventListener('input', () => { mats[+id[1] - 1].color.set($(id).value); });
 function syncOff() {
   const L = state.layout;
   $('arcLabel').classList.toggle('off', L !== 'boog');
-  $('fillLabel').classList.toggle('off', !['cirkel', 'hart'].includes(L)); $('centerLabel').classList.toggle('off', !['cirkel', 'hart', 'ster', 'wolk', 'bloem'].includes(L));
+  $('fillLabel').classList.toggle('off', !['cirkel', 'hart'].includes(L)); $('centerLabel').classList.toggle('off', !['cirkel', 'hart', 'ster', 'wolk', 'bloem', 'huisje'].includes(L));
+  $('spacebarLabel').classList.toggle('off', L !== 'toetsenbord'); $('fillKeysLabel').classList.toggle('off', L !== 'toetsenbord');
   $('standLabel').classList.toggle('off', L !== 'regenboog');
 }
 syncOff();
@@ -100,11 +105,11 @@ function show(r, refit = false) {
   const alt = state.colors === 'omenom';
   const add = (m, mat) => { if (m) meshes.push(new THREE.Mesh(geomFrom(m), mat)); };
   if (state.view === 'samen' || state.view === 'onder' || state.view === 'druk') {
-    add(r.base, mats[0]); add(r.deco.leaves, mats[3]); add(r.deco.berries, mats[1]); add(r.switches, matSw); r.assembled.forEach((a, i) => { add(a.body, mats[alt && i % 2 ? 3 : 1]); add(a.letter, mats[2]); });
+    add(r.base, mats[0]); for (const e of r.deco.extra || []) add(e.mesh, mats[e.ex - 1]); add(r.deco.leaves, mats[3]); add(r.deco.berries, mats[1]); add(r.switches, matSw); r.assembled.forEach((a, i) => { add(a.body, mats[alt && i % 2 ? 3 : 1]); add(a.letter, mats[2]); });
   } else if (state.view === 'toets') {
     add(r.capPreview.body, mats[1]); add(r.capPreview.letter, mats[2]); add(r.capPreview.sw, matSw); add(r.capPreview.collar, mats[0]);
   } else {
-    add(r.plate.base, mats[0]); add(r.plate.leaves, mats[3]); add(r.plate.berries, mats[1]); add(r.plate.stand, mats[0]); r.plate.caps.forEach((a, i) => { add(a.body, mats[alt && i % 2 ? 3 : 1]); add(a.letter, mats[2]); });
+    add(r.plate.base, mats[0]); for (const e of r.plate.extra || []) add(e.mesh, mats[e.ex - 1]); add(r.plate.leaves, mats[3]); add(r.plate.berries, mats[1]); add(r.plate.stand, mats[0]); r.plate.caps.forEach((a, i) => { add(a.body, mats[alt && i % 2 ? 3 : 1]); add(a.letter, mats[2]); });
   }
   group.position.set(0, 0, 0);
   group.rotation.x = state.view === 'onder' ? Math.PI / 2 : -Math.PI / 2;
@@ -121,7 +126,7 @@ function show(r, refit = false) {
 function opts() {
   const o = { name: $('name').value, layout: state.layout, orient: state.orient, capStyle: state.capStyle, label: state.label, colors: state.colors, upper: $('upper').checked };
   for (const k of ['key', 'textH', 'spacing', 'arc', 'floor', 'rim', 'fillet', 'cut', 'plateT', 'holeTol', 'stemTol']) o[k] = +$(k).value;
-  for (const k of ['loop', 'fill', 'centerKey', 'pushHole', 'stand', 'collar']) o[k] = $(k).checked;
+  for (const k of ['loop', 'fill', 'centerKey', 'pushHole', 'stand', 'collar', 'spacebar', 'fillKeys']) o[k] = $(k).checked;
   o.press = state.view === 'druk' ? 1 : 0;
   o.sw = $('sw').value; if (o.layout === 'test') { o.loop = false; }
   return o;
@@ -140,7 +145,7 @@ async function rebuild() {
     show(r);
     const i = r.info; const b = i.baseSize;
     const g = (v) => nl(v, 0) + ' g';
-    $('info').innerHTML = `<b>${i.letters} letters</b> → <b>${i.switches} MX-schakelaars</b> en <b>${i.keycaps} toetsen</b>${i.center ? ' (1 hartjestoets in het midden)' : ''}` +
+    $('info').innerHTML = `<b>${i.letters} letters</b> → <b>${i.switches} MX-schakelaars</b> en <b>${i.keycaps} toetsen</b>${i.center ? ' (1 hartjestoets' + (i.layout === 'huisje' ? ' in het dak' : ' in het midden') + ')' : ''}${i.blanks ? ` (waarvan ${i.blanks} lege toets${i.blanks > 1 ? 'en' : ''})` : ''}` +
       `<table><tr><td>Voet</td><td><b>${nl(b[0])} × ${nl(b[1])} × ${nl(b[2])} mm</b></td></tr>` +
       (i.standSize ? `<tr><td>Standaard</td><td>${nl(i.standSize[0])} × ${nl(i.standSize[1])} × ${nl(i.standSize[2])} mm</td></tr>` : '') +
       `<tr><td>Toets</td><td>${{ bol: 'rond bol', schaal: 'rond schaal', vierkant: 'vierkant zacht' }[i.style]}, ${i.round ? 'Ø' + nl(i.capSize[0]) : nl(i.capSize[0]) + ' × ' + nl(i.capSize[1])} mm, ${nl(i.capSize[2])} mm hoog · letters ${nl(i.textMM)} mm</td></tr>` +
@@ -168,7 +173,7 @@ function download(bytes, name, type) {
 }
 const colorsNow = () => ['c1', 'c2', 'c3', 'c4'].map((id) => $(id).value.toUpperCase());
 cc.threemf = () => to3MF(result, fileBase(), colorsNow());
-cc.stl = (what) => toSTL(what === 'base' ? [result.plate.base, result.plate.stand, result.plate.leaves, result.plate.berries] : result.plate.caps.map((c) => (what === 'caps' ? c.body : c.letter)), fileBase());
+cc.stl = (what) => toSTL(what === 'base' ? [result.plate.base, result.plate.stand, result.plate.leaves, result.plate.berries, ...(result.plate.extra || []).map((e) => e.mesh)] : result.plate.caps.map((c) => (what === 'caps' ? c.body : c.letter)), fileBase());
 cc.side = (elev = 4) => { // voor tests: camera laag van opzij
   const box = new THREE.Box3().setFromObject(group); const c = box.getCenter(new THREE.Vector3()); const sz = box.getSize(new THREE.Vector3());
   const d = Math.max(sz.x, sz.y * 2.2) * 1.25; const e = elev * Math.PI / 180;
