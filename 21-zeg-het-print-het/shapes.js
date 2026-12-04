@@ -1,7 +1,10 @@
 // Zeg het, print het: vormen, printcontrole en export (STL, 3MF, SVG). Eigen code met Manifold (wasm).
 // Werkt in de browser en in Node (voor de tests).
 
+import { splitBak, splitPlat, splitVat, layoutPlates, MARGIN, planSVG } from './split.js';
+export { planSVG, MARGIN };
 const TAU = Math.PI * 2;
+const ringPts = (fn, z, seg) => { const pts = []; for (let j = 0; j < seg; j++) { const th = TAU * j / seg; const r = fn(z, th); pts.push([r * Math.cos(th), r * Math.sin(th)]); } return pts; };
 const ss = (a, b, t) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
 
 // ---------- doorsnede (vat): straal-factor per hoek, max 1 ----------
@@ -54,8 +57,8 @@ function toManifold(W, m) {
   const man = new W.Manifold(mesh); if (man.status() !== 'NoError') throw new Error('vorm niet dicht: ' + man.status());
   return man;
 }
-function meshOf(man0) {
-  const man = man0.simplify(0.002);
+function meshOf(man0, tol = 0.002) {
+  const man = man0.simplify(tol);
   const m = man.getMesh(); man.delete(); const k = m.numProp; const n = m.vertProperties.length / k;
   const pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = m.vertProperties[i * k]; pos[i * 3 + 1] = m.vertProperties[i * k + 1]; pos[i * 3 + 2] = m.vertProperties[i * k + 2]; }
   const remap = new Uint32Array(n); for (let i = 0; i < n; i++) remap[i] = i;
@@ -166,7 +169,7 @@ function buildVat(W, p, T) {
   // deksel
   let lidInfo = null;
   if (p.lid && !pocket && !(p.slant > 0)) {
-    const ring = (fn, z, seg) => { const pts = []; for (let j = 0; j < seg; j++) { const th = TAU * j / seg; const r = fn(z, th); pts.push([r * Math.cos(th), r * Math.sin(th)]); } return pts; };
+    const ring = ringPts;
     // gespiegeld (y -> -y): omgedraaid om de X-as past hij precies, ook bij een gedraaide vorm
     const outer = T(T(new CrossSection([ring(Rout, H, nt)], 'NonZero')).mirror([0, 1])); let innerU = T(new CrossSection([ring(Rin, H - 0.01, nt)], 'NonZero'));
     for (let z = H - 1; z >= H - 8.5; z -= 1) innerU = T(innerU.intersect(T(new CrossSection([ring(Rin, z, nt)], 'NonZero')))); // de rand zakt 6 mm in de holte: past op elke hoogte
@@ -191,7 +194,16 @@ function buildVat(W, p, T) {
   const foot = []; for (let j = 0; j < nt; j++) { const th = TAU * j / nt; const r = Rout(0, th); foot.push([r * Math.cos(th), r * Math.sin(th)]); }
   const footCS = T(new CrossSection([foot], 'NonZero')); const coast = T(footCS.offset(p.coaster ?? 12, 'Round', 2, 96));
   const svg = toSVG({ cut: polysOf(coast), score: polysOf(footCS), title: `Onderzetter voor ${OBJN(p).toLowerCase()}` });
-  return finish(p, parts, svg, { minWall, minWallZ, floor: pocket ? H - pocket.d : floorZ, openR, pocket, drains, handleInfo, lidInfo, footR: prof(0), coasterD: bboxOf({ pos: Float32Array.from(polysOf(coast).flat(2).flatMap((v, i) => (i % 2 ? [v, 0] : [v]))) }) });
+  const bedV = p.bed || [270, 270, 270]; const bbV = bboxOf(parts[0].mesh); let split = null, splitFail = null; const wholeV = parts[0].mesh;
+  const tooBig = bbV.size[0] > bedV[0] || bbV.size[1] > bedV[1] || bbV.size[2] > bedV[2];
+  if (tooBig && p.split !== false) {
+    const ringF = (z) => T(new CrossSection([ringPts(Rin, Math.max(floorZ + 0.01, Math.min(H, z)), nt)], 'NonZero'));
+    const cavFat = (z0, z1) => { const d = Math.min(0.6, p.wall * 0.45); const zz = []; const n = Math.max(4, Math.ceil(z1 - z0)); for (let i = 0; i <= n; i++) zz.push(z0 + (z1 - z0) * i / n);
+      return T(toManifold(W, revMesh(zz, nt, (z, th) => Rin(z, th) + d, (z) => tw(Math.min(H, z))))); };
+    const sp = splitVat(W, T, { p, body, cavFat, H, U: bedV.map((v) => v - MARGIN), innerAt: ringF, floorZ, width: Math.max(bbV.size[0], bbV.size[1]), meshOf: (m) => meshOf(m, 0.01) });
+    if (sp.fail) splitFail = sp.fail; else { split = sp; parts.splice(0, 1, ...sp.parts); }
+  }
+  return finish(p, parts, svg, { split, splitFail, tooBig, whole: wholeV, minWall, minWallZ, floor: pocket ? H - pocket.d : floorZ, openR, pocket, drains, handleInfo, lidInfo, footR: prof(0), coasterD: bboxOf({ pos: Float32Array.from(polysOf(coast).flat(2).flatMap((v, i) => (i % 2 ? [v, 0] : [v]))) }) });
 }
 // kleinste afstand van de binnenring tot de buitenring op hoogte z
 function wall2D(Rout, Rin, z, nt) {
@@ -207,27 +219,36 @@ function buildBak(W, p, T) {
   const out = T(outlineCS(W, p)); const H = p.H;
   const inn = T(out.offset(-p.wall, 'Round', 2, 64));
   if (inn.isEmpty()) throw new Error('de wand is te dik voor deze maat');
+  const bed = p.bed || [270, 270, 270]; const ob = out.bounds(); const bw = ob.max[0] - ob.min[0], bl = ob.max[1] - ob.min[1];
+  const tooBig = bw > bed[0] || bl > bed[1] || H > bed[2]; const doSplit = tooBig && p.split !== false;
+  const lidT = doSplit || Math.max(bw, bl) > 200 ? 3 : 2, lipH = 5, clr = 0.35, lipW = 1.6;
   let body = T(out.extrude(H)); body = T(body.subtract(T(T(inn.extrude(H + 2)).translate([0, 0, p.floor]))));
-  const div = Math.round(p.div || 1);
-  if (div > 1) { // tussenschotten over de lange kant
-    const b = out.bounds(); const along = (b.max[0] - b.min[0]) >= (b.max[1] - b.min[1]) ? 0 : 1; const lo = b.min[along], hi = b.max[along];
-    for (let k = 1; k < div; k++) { const c = lo + (hi - lo) * k / div; const big = 2 * Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]);
+  const div = Math.round(p.div || 1); const divTop = p.lid ? H - lipH - 1 : H - 1.5; const divPos = []; let divCS = null, along = 0;
+  if (div > 1) { // tussenschotten over de lange kant (bij een deksel lager dan de rand van het deksel)
+    const b = out.bounds(); along = (b.max[0] - b.min[0]) >= (b.max[1] - b.min[1]) ? 0 : 1; const lo = b.min[along], hi = b.max[along];
+    for (let k = 1; k < div; k++) { const c = lo + (hi - lo) * k / div; const big = 2 * Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]); divPos.push(c);
       const r = T(CrossSection.square(along === 0 ? [p.wall, big] : [big, p.wall], true)); const rr = T(r.translate(along === 0 ? [c, 0] : [0, c])); const cut = T(rr.intersect(out));
-      body = T(body.add(T(T(cut.extrude(H - 1.5 - p.floor)).translate([0, 0, p.floor - 0.01])))); }
+      body = T(body.add(T(T(cut.extrude(divTop - p.floor)).translate([0, 0, p.floor - 0.01]))));
+      const blk = T(cut.offset(7, 'Miter', 2, 8)); divCS = divCS ? T(divCS.add(blk)) : blk; }
   }
-  const parts = [{ name: OBJN(p), mesh: meshOf(body), color: 0, man: body }];
-  let lidInfo = null;
+  let parts = [{ name: OBJN(p), mesh: meshOf(body), color: 0, man: body }];
+  let lidInfo = null, lidMan = null, lipIk = null, outMk = null;
   if (p.lid) {
-    const lidT = 2, lipH = 5, clr = 0.35, lipW = 1.6;
     const outM = T(out.mirror([0, 1])), innM = T(inn.mirror([0, 1])); // gespiegeld: omgedraaid past hij
     const lipO = T(innM.offset(-clr, 'Round', 2, 64)), lipI = T(lipO.offset(-lipW, 'Round', 2, 64));
     let lid = T(outM.extrude(lidT)); if (!lipO.isEmpty()) lid = T(lid.add(T(T(T(lipO.subtract(lipI)).extrude(lipH)).translate([0, 0, lidT - 0.01]))));
     parts.push({ name: 'Deksel', mesh: meshOf(lid), color: 1, man: lid, isLid: true, assemble: { dx: 0, dz: H + lidT } }); lidInfo = { lidT, lipH, clr };
-    if (div > 1 && lipH > H - 1.5 - p.floor) { /* schotten zijn lager dan de deksel-rand */ }
+    lidMan = lid; lipIk = lipI; outMk = outM;
+  }
+  let split = null, splitFail = null; const whole = parts[0].mesh;
+  if (doSplit) {
+    const sp = splitBak(W, T, { p, out, inn, body, H, U: bed.map((v) => v - MARGIN), lid: p.lid ? { man: lidMan, lidT, lipH, lipI: lipIk, outM: outMk } : null,
+      avoid: divPos.length ? { axis: along, pos: divPos, w: p.wall / 2 + 14 } : null, dividerCS: divCS, meshOf });
+    if (sp.fail) splitFail = sp.fail; else { split = sp; parts = sp.parts; }
   }
   const coast = T(out.offset(p.coaster ?? 12, 'Round', 2, 96));
   const svg = toSVG({ cut: polysOf(coast), score: polysOf(out), title: `Onderlegger voor ${OBJN(p).toLowerCase()}` });
-  return finish(p, parts, svg, { minWall: p.wall, floor: p.floor, lidInfo, div, dividerTop: H - 1.5 });
+  return finish(p, parts, svg, { split, splitFail, tooBig, whole, minWall: p.wall, floor: p.floor, lidInfo, div, dividerTop: divTop });
 }
 
 function buildPlat(W, p, T) {
@@ -246,10 +267,13 @@ function buildPlat(W, p, T) {
     if (!inner2.isEmpty()) { let band = T(inner.subtract(inner2)); if (hole) band = T(band.subtract(T(T(CrossSection.circle(holeR + 3.2, 48)).translate([0, hole.cy]))));
       if (!band.isEmpty()) { plate = T(plate.add(T(T(band.extrude(0.8)).translate([0, 0, p.T - 0.01])))); border = band; } }
   }
-  const parts = [{ name: OBJN(p), mesh: meshOf(plate), color: 0, man: plate }];
+  let parts = [{ name: OBJN(p), mesh: meshOf(plate), color: 0, man: plate }];
+  const bed = p.bed || [270, 270, 270]; const pb = out0.bounds(); const tooBig = pb.max[0] - pb.min[0] > bed[0] || pb.max[1] - pb.min[1] > bed[1];
+  let split = null, splitFail = null; const whole = parts[0].mesh;
+  if (tooBig && p.split !== false) { const sp = splitPlat(W, T, { p, out, plate, U: bed.map((v) => v - MARGIN), meshOf }); if (sp.fail) splitFail = sp.fail; else { split = sp; parts = sp.parts; } }
   const score = border ? polysOf(border.isEmpty() ? border : T(T(out0.offset(-2.9, 'Round', 2, 64)))).filter((q) => q.length > 2) : [];
   const svg = toSVG({ cut: polysOf(out), score: hole ? score.filter(Boolean) : score, title: OBJN(p) });
-  return finish(p, parts, svg, { minWall: p.T, floor: p.T, plat: true, hole: !!hole });
+  return finish(p, parts, svg, { split, splitFail, tooBig, whole, minWall: p.T, floor: p.T, plat: true, hole: !!hole });
 }
 const OBJN = (p) => ({ vaas: 'Vaas', knopvaas: 'Knopvaasje', fles: 'Fles', beker: 'Beker', mok: 'Mok', kopje: 'Kopje', kom: 'Kom', schaal: 'Schaal', schaaltje: 'Schaaltje', plantenpot: 'Plantenpot', potje: 'Potje', pennenbak: 'Pennenbak', waxine: 'Waxinelichthouder', kandelaar: 'Kandelaar', bakje: 'Bakje', dienblad: 'Dienblad', doosje: 'Doosje', onderzetter: 'Onderzetter', label: 'Label', hanger: 'Hanger', boekenlegger: 'Boekenlegger' }[p.obj] || 'Vorm');
 
@@ -286,18 +310,25 @@ function overhang(m, maxDeg = 45) { // naar beneden gerichte vlakken steiler dan
     if (nz / L < lim) { area += L / 2; zmin = Math.min(zmin, zc); zmax = Math.max(zmax, zc); if (nz / L < -0.985) flat += L / 2; } }
   return { area, flat, zmin, zmax };
 }
+const PIN_D = 4;
 const nl = (x, d = 1) => Number(x).toLocaleString('nl-NL', { minimumFractionDigits: 0, maximumFractionDigits: d });
 
 function finish(p, parts, svg, x) {
   const bed = p.bed || [270, 270, 270];
   const checks = []; const add = (lvl, txt) => checks.push({ lvl, txt }); // lvl: ok | warn | err | tip
   // op het bed zetten (in print-stand), naast elkaar
-  let cursor = 0; const gap = 8;
-  for (const q of parts) { const b = bboxOf(q.mesh); q.size = b.size; const dz = -b.lo[2]; q.printMesh = moveMesh(q.mesh, -b.lo[0] + cursor, -b.lo[1], dz); cursor += b.size[0] + gap; q.closed = checkMesh(q.mesh); }
-  const layoutW = cursor - gap, layoutL = Math.max(...parts.map((q) => q.size[1]));
+  let layoutW, layoutL, nPlates = 1; const U = bed.map((v) => v - MARGIN); const sp = x.split;
+  if (sp) { // gesplitst: elk deel (eventueel gedraaid) op een plaat
+    for (const q of parts) { const b = bboxOf(q.mesh); q.size = b.size; q.printSrc = q.mesh; q.closed = checkMesh(q.mesh); }
+    nPlates = layoutPlates(parts, bed, U); for (const q of parts) delete q.printSrc; layoutW = bed[0]; layoutL = bed[1];
+  } else {
+    let cursor = 0; const gap = 8;
+    for (const q of parts) { const b = bboxOf(q.mesh); q.size = b.size; const dz = -b.lo[2]; q.printMesh = moveMesh(q.mesh, -b.lo[0] + cursor, -b.lo[1], dz); cursor += b.size[0] + gap; q.closed = checkMesh(q.mesh); }
+    layoutW = cursor - gap; layoutL = Math.max(...parts.map((q) => q.size[1]));
+  }
   // 1. dicht
   const allClosed = parts.every((q) => q.closed.ok);
-  if (allClosed) add('ok', `Dicht en waterdicht: ${parts.length > 1 ? 'elk onderdeel (' + parts.map((q) => q.name.toLowerCase()).join(' en ') + ') is' : 'het is'} één gesloten geheel.`);
+  if (allClosed) add('ok', `Dicht en waterdicht: ${sp ? `alle ${parts.length} delen zijn elk` : parts.length > 1 ? 'elk onderdeel (' + parts.map((q) => q.name.toLowerCase()).join(' en ') + ') is' : 'het is'} één gesloten geheel.`);
   else add('err', 'Niet dicht: ' + parts.filter((q) => !q.closed.ok).map((q) => q.name + ' (' + q.closed.why + ')').join(', ') + '. Verander een schuifje een beetje.');
   // 2. wand
   if (x.plat) { if (p.T < 1.2) add('warn', `Dun: ${nl(p.T)} mm dik. Onder 1,2 mm buigt hij makkelijk door.`); else add('ok', `Dikte ${nl(p.T)} mm.`); }
@@ -310,7 +341,11 @@ function finish(p, parts, svg, x) {
     if (x.openR !== undefined && !x.pocket && x.openR < 4) add('warn', `De opening bovenin is heel nauw (Ø ${nl(x.openR * 2)} mm): maak de hals minder smal.`);
   }
   // 3. overhang (in print-stand)
-  for (const q of parts) {
+  if (sp) { let a = 0, z0 = 1e9, z1 = -1e9; for (const q of parts) { const o = overhang(q.printMesh); if (o.area >= 25) { a += o.area; z0 = Math.min(z0, o.zmin); z1 = Math.max(z1, o.zmax); } }
+    let fl = 0; for (const q of parts) { const o = overhang(q.printMesh); if (o.area >= 25) fl += o.flat; }
+    if (a > 0 && fl > a * 0.85 && p.fam === 'plat') add('ok', `Alleen kleine bruggen aan de onderkant (lijmgoot en cijfers, samen ${nl(a / 100, 1)} cm²): die lukken zonder support.`);
+    else if (a > 0) add('warn', `Overhang: samen ${nl(a / 100, 1)} cm² hangt schuiner dan 45° (tussen ${nl(z0, 0)} en ${nl(z1, 0)} mm hoogte)${sp.joint === 'pennen' ? ', vooral de liggende paspennen. Die lukken zonder support' : '. Zet support aan of maak de vorm minder schuin'}.`); }
+  for (const q of sp ? [] : parts) {
     const o = overhang(q.printMesh); if (o.area < 25) continue;
     const where = q.isLid ? 'aan het deksel' : (q.name.toLowerCase().includes(' ') ? '' : 'aan de ' + q.name.toLowerCase());
     if (o.flat > 25 && o.flat > o.area * 0.5) add('warn', `Plat plafond ${where} (${nl(o.flat / 100, 1)} cm², op ${nl(o.zmin, 0)} mm hoogte): dat is een brug${p.footring ? ' (de holle voetring)' : ''}. Kleine bruggen lukken met PLA meestal zonder support.`);
@@ -318,7 +353,7 @@ function finish(p, parts, svg, x) {
   }
   if (!checks.some((c) => c.txt.startsWith('Overhang') || c.txt.startsWith('Plat'))) add('ok', 'Geen overhang boven 45°: print zonder support.');
   // 4. stabiliteit (het ding zelf, zoals het op tafel staat)
-  const main = parts[0]; const mp = massProps(main.mesh); const tip = tipAngle(main.mesh, mp.c);
+  const main = sp ? { mesh: x.whole, size: bboxOf(x.whole).size } : parts[0]; const mp = massProps(main.mesh); const tip = tipAngle(main.mesh, mp.c);
   if (!x.plat) {
     if (tip.deg < 0) add('err', `Valt om: het zwaartepunt ligt buiten de voet. Minder scheef, of een bredere voet.`);
     else if (tip.deg < 12) add('err', `Erg wiebelig: hij kantelt al om bij ${nl(tip.deg, 0)}°. Maak de voet breder of het ding lager.`);
@@ -327,8 +362,26 @@ function finish(p, parts, svg, x) {
     const H = main.size[2]; if (tip.base > 0 && H / tip.base > 3.2) add('warn', `Hoog en smal (${nl(H, 0)} mm hoog op een voet van ${nl(tip.base, 0)} mm): gebruik een brim in de slicer, zodat hij tijdens het printen niet loskomt.`);
   }
   // 5. printbed
-  const big = parts.filter((q) => q.size[0] > bed[0] || q.size[1] > bed[1] || q.size[2] > bed[2]);
-  if (big.length) add('err', `Past niet op het printbed (${bed.join(' × ')} mm): ${big.map((q) => q.name.toLowerCase() + ' is ' + q.size.map((v) => nl(v, 0)).join(' × ') + ' mm').join(', ')}.`);
+  const big = sp ? [] : parts.filter((q) => q.size[0] > bed[0] || q.size[1] > bed[1] || q.size[2] > bed[2]);
+  if (sp) {
+    const off = parts.filter((q) => { const b = bboxOf(q.printMesh); return b.lo[0] < -0.01 || b.lo[1] < -0.01 || b.hi[0] > bed[0] + 0.01 || b.hi[1] > bed[1] + 0.01 || b.hi[2] > bed[2] - MARGIN + 0.01; });
+    const nb = parts.filter((q) => !q.isLid).length, nd = parts.length - nb, rot = parts.filter((q) => q.rotated).length;
+    const sz = parts.map((q) => q.size); const mx = sz.reduce((a, b) => (b[0] * b[1] > a[0] * a[1] ? b : a));
+    if (parts.length === 1) add('ok', `Te groot voor het bed als hij recht ligt, maar schuin (${nl(parts[0].rotated, 0)}° gedraaid) past hij wel. Niet splitsen nodig.`);
+    else add('ok', `Te groot voor de U1, dus gesplitst in ${parts.length} delen${nd ? ` (${nb} voor de ${p.fam === 'vat' ? 'vorm' : 'bak'}, ${nd} voor het deksel)` : ''} op ${nPlates} plat${nPlates > 1 ? 'en' : 'e'}. Grootste deel: ${mx.map((v) => nl(v, 0)).join(' × ')} mm${rot ? `; ${rot} deel${rot > 1 ? 'en liggen' : ' ligt'} schuin om te passen` : ''}.`);
+    if (off.length) add('err', `Deel ${off.map((q) => q.label).join(', ')} past niet binnen het bed met ${MARGIN} mm marge.`);
+    else add('ok', `Elk deel past op het bed (${bed.join(' × ')} mm, met ${MARGIN} mm marge rondom).`);
+    if (parts.length > 1) {
+      if (sp.joint === 'puzzel') add('tip', `Verbinding: zwaluwstaart-puzzelnaden (${sp.tabs} stuks)${p.fam === 'bak' ? ' in de bodem en in een verdikte wandstrook bij elke naad' : ''}. Schuif de delen van bovenaf in elkaar; trekken gaat dan niet meer. Speling ${nl(sp.clr, 2)} mm per kant.`);
+      if (sp.joint === 'pennen') add('tip', `Verbinding: rechte naad met ${sp.pins} paspennen (Ø ${PIN_D} mm, vast aan één deel) in de verdikte wand en een lage rib over de bodem. In elkaar zetten: eerst de delen per rij, daarna de rijen tegen elkaar. Speling ${nl(sp.clr, 2)} mm.`);
+      if (sp.joint === 'kraag') add('tip', `Verbinding: elke ring heeft bovenin een insteekkraag van 10 mm die in de ring erboven schuift (speling ${nl(sp.clr, 2)} mm). Ring 1 is de onderste.`);
+      add('tip', `Lijmen (PLA en PETG): secondelijm (CA, liefst gel) met activatorspray is snel; 2K-epoxy is sterker en vult kiertjes; voor PLA kan ook speciale 3D-printlijm. Eerst droog passen, dan lijmen en vastzetten met tape of klemmen.${sp.glue && sp.joint !== 'kraag' ? ' In de lijmgoot (0,4 mm extra) aan de binnenkant kun je dunne secondelijm laten inlopen.' : ''}`);
+      if (sp.kind !== 'vat') add('tip', `Elk deel heeft zijn nummer ${sp.kind === 'plat' ? 'gespiegeld aan de onderkant' : 'aan de binnenkant'}${parts.some((q) => q.isLid) ? '; de deksel-delen heten d1, d2 enzovoort' : ''}. Het bouwplan laat zien welk deel waar hoort.`);
+    }
+  } else if (x.tooBig && x.splitFail) add('err', `Te groot voor het bed (${bed.join(' × ')} mm) en niet te splitsen: ${x.splitFail}`);
+  else if (x.tooBig && p.split === false) add('err', `Past niet op het printbed (${bed.join(' × ')} mm): ${parts.map((q) => q.name.toLowerCase() + ' is ' + q.size.map((v) => nl(v, 0)).join(' × ') + ' mm').join(', ')}. Zet "splitsen in delen" aan bij stap 2.`);
+  else if (big.length) add('err', `Past niet op het printbed (${bed.join(' × ')} mm): ${big.map((q) => q.name.toLowerCase() + ' is ' + q.size.map((v) => nl(v, 0)).join(' × ') + ' mm').join(', ')}.`);
+  else if (sp) { /* hierboven */ }
   else if (parts.length > 1 && (layoutW > bed[0] || layoutL > bed[1])) add('warn', `Elk onderdeel past op het bed, maar niet tegelijk: print ze los (samen ${nl(layoutW, 0)} × ${nl(layoutL, 0)} mm).`);
   else add('ok', `Past op het printbed van de Snapmaker U1 (${bed.join(' × ')} mm)${parts.length > 1 ? ', alle onderdelen tegelijk' : ''}.`);
   // 6. tips per object
@@ -337,11 +390,14 @@ function finish(p, parts, svg, x) {
   if (x.drains) add('tip', `${x.drains} afvoergat${x.drains > 1 ? 'en' : ''} van Ø ${nl(p.drainD || 6)} mm.`);
   if (['mok', 'beker', 'kopje', 'kom', 'schaal', 'schaaltje'].includes(p.obj)) add('tip', 'Voor eten of drinken: gewone PLA-prints zijn niet voedselveilig (bacteriën in de lagen). Prima voor snoep in een zakje, pennen, sieraden of decoratie.');
   if (['vaas', 'knopvaas', 'fles'].includes(p.obj)) add('tip', 'Voor water: print met 3 of meer wanden. Een lekje dicht je met een laagje heldere lak.');
-  if (x.lidInfo) add('tip', `Deksel: print hem met de bovenkant op het bed (zoals in de 3MF). Speling ${nl(x.lidInfo.clr, 2)} mm; zit hij te strak, schuur de rand even of maak de wand iets dikker.`);
+  if (x.lidInfo && !(sp && parts.length > 1)) add('tip', `Deksel: print hem met de bovenkant op het bed (zoals in de 3MF). Speling ${nl(x.lidInfo.clr, 2)} mm; zit hij te strak, schuur de rand even of maak de wand iets dikker.`);
   if (p.fam === 'plat') add('tip', 'Snijden met de xTool: open de SVG in xTool Creative Space. Rood = snijden, blauw gestippeld = graveren of scoren. De maat is echt (mm).');
   const vol = parts.reduce((s, q) => s + massProps(q.mesh).V, 0);
-  const info = { parts: parts.map((q) => ({ name: q.name, size: q.size, closed: q.closed.ok })), volume: vol, grams: vol / 1000 * 1.24, tip, checks, ok: allClosed && !checks.some((c) => c.lvl === 'err'), layout: [layoutW, layoutL], ...x };
-  delete info.coasterD;
+  if (sp) { sp.plates = nPlates; sp.svg = planSVG({ ...sp, parts }, 'Bouwplan ' + OBJN(p).toLowerCase()); }
+  const splitSum = sp ? { n: parts.length, plates: nPlates, grid: sp.grid, joint: sp.joint, clr: sp.clr, glue: sp.glue, tabs: sp.tabs, pins: sp.pins, svg: sp.svg, kind: sp.kind } : null;
+  const info = { plates: nPlates,
+    parts: parts.map((q) => ({ name: q.name, label: q.label, size: q.size, closed: q.closed.ok, plate: q.plate, rotated: q.rotated, isLid: !!q.isLid })), volume: vol, grams: vol / 1000 * 1.24, tip, checks, ok: allClosed && !checks.some((c) => c.lvl === 'err'), layout: [layoutW, layoutL], ...x };
+  delete info.coasterD; delete info.whole; info.split = splitSum; info.splitFail = x.splitFail || null; info.tooBig = !!x.tooBig;
   for (const q of parts) delete q.man;
   return { parts, svg, info };
 }
@@ -376,11 +432,16 @@ function meshXML(m) {
   return `<mesh><vertices>${vs.join('')}</vertices><triangles>${ts.join('')}</triangles></mesh>`;
 }
 // 3MF: elk onderdeel (vorm, deksel) een eigen object, naast elkaar op het bed; kleur per onderdeel
-export function to3MF(parts, name = 'Zeg het, print het', colors = ['#E8E2D6', '#C0392B'], bed = [270, 270, 270]) {
-  const objs = [], items = [], cfg = []; let id = 2;
+// Gesplitste delen (q.plate gezet): elke plaat krijgt zijn eigen plek, zoals Snapmaker Orca/Bambu-achtige slicers platen naast elkaar leggen
+// (plaat k: kolom k % n, rij k / n, afstand 1,2 × bed). opts.plate = k: alleen die plaat, gewoon op het bed.
+export function to3MF(parts, name = 'Zeg het, print het', colors = ['#E8E2D6', '#C0392B'], bed = [270, 270, 270], opts = {}) {
+  const objs = [], items = [], cfg = [], plates = []; let id = 2;
+  const multi = parts.some((q) => q.plate !== undefined);
+  if (opts.plate !== undefined) parts = parts.filter((q) => q.plate === opts.plate);
   const W = Math.max(...parts.map((q) => bboxOf(q.printMesh).hi[0])), L = Math.max(...parts.map((q) => bboxOf(q.printMesh).hi[1]));
-  const ox = Math.max(0, (bed[0] - W) / 2), oy = Math.max(0, (bed[1] - L) / 2);
-  for (const q of parts) { const oid = id++; const ex = q.color + 1;
+  const nP = multi ? Math.max(...parts.map((q) => q.plate)) + 1 : 1, cols = Math.ceil(Math.sqrt(nP));
+  for (const q of parts) { const oid = id++; const ex = q.color + 1; let ox = Math.max(0, (bed[0] - W) / 2), oy = Math.max(0, (bed[1] - L) / 2);
+    if (multi) { ox = 0; oy = 0; if (opts.plate === undefined) { ox = (q.plate % cols) * bed[0] * 1.2; oy = -Math.floor(q.plate / cols) * bed[1] * 1.2; } (plates[q.plate] = plates[q.plate] || []).push(oid); }
     objs.push(`<object id="${oid}" name="${esc(q.name)}" type="model" pid="1" pindex="${q.color}">${meshXML(q.printMesh)}</object>`);
     items.push(`<item objectid="${oid}" transform="1 0 0 0 1 0 0 0 1 ${ox.toFixed(3)} ${oy.toFixed(3)} 0" printable="1"/>`); cfg.push({ oid, nm: q.name, ex }); }
   const model = `<?xml version="1.0" encoding="UTF-8"?>
@@ -395,6 +456,8 @@ ${objs.join('\n')}
 </model>`;
   const ms = ['<?xml version="1.0" encoding="UTF-8"?>\n<config>'];
   for (const c of cfg) ms.push(` <object id="${c.oid}">\n  <metadata key="name" value="${esc(c.nm)}"/>\n  <metadata key="extruder" value="${c.ex}"/>\n  <part id="${c.oid}" subtype="normal_part">\n   <metadata key="name" value="${esc(c.nm)}"/>\n   <metadata key="extruder" value="${c.ex}"/>\n  </part>\n </object>`);
+  if (multi && opts.plate === undefined) plates.forEach((ids, k) => { if (!ids) return; ms.push(` <plate>\n  <metadata key="plater_id" value="${k + 1}"/>\n  <metadata key="plater_name" value="Plaat ${k + 1}"/>\n  <metadata key="locked" value="false"/>`);
+    for (const oid of ids) ms.push(`  <model_instance>\n   <metadata key="object_id" value="${oid}"/>\n   <metadata key="instance_id" value="0"/>\n  </model_instance>`); ms.push(' </plate>'); });
   ms.push('</config>\n');
   const ct = `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/xml"/></Types>`;
@@ -442,4 +505,14 @@ export function zipStore(entries) {
   const all = [...parts, ...central, new Uint8Array(end.buffer)];
   const out = new Uint8Array(all.reduce((s, p) => s + p.length, 0)); let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
   return out;
+}
+
+// ZIP: één 3MF per plaat, een STL per deel, het bouwplan en een korte uitleg
+export function toPlatesZip(parts, name, colors, bed, plan, readme) {
+  const n = Math.max(...parts.map((q) => q.plate)) + 1; const e = [];
+  for (let k = 0; k < n; k++) e.push([`${name}_plaat-${k + 1}.3mf`, to3MF(parts, `${name} plaat ${k + 1}`, colors, bed, { plate: k })]);
+  for (const q of parts) e.push([`stl/${name}_${q.isLid ? 'deksel-' : 'deel-'}${q.label}.stl`, toSTL([q.printMesh], name + ' ' + q.name)]);
+  if (plan) e.push([`${name}_bouwplan.svg`, plan]);
+  if (readme) e.push(['LEESMIJ.txt', readme]);
+  return zipStore(e);
 }

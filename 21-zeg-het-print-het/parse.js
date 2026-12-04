@@ -316,16 +316,22 @@ export function paramsFrom(R) {
   if (O.fam === 'vat' && p.twist && !p.twistSet) { const max = 0.75 * p.H / (p.D / 2 * Math.max(1, p.foot)) * 180 / Math.PI; p.twist = Math.round(Math.min(p.twist, max) / 5) * 5; }
   delete p.twistSet;
   if (p.slant && p.lid) { p.lid = false; R.unused.push('deksel (gaat niet samen met een schuine rand)'); }
+  // grote bak of doos (bijv. 35 x 35 cm): logische hoogte als je die niet noemt, en een stevigere wand en bodem
+  if (O.fam === 'bak') { const big = Math.max(p.W, p.outline === 'rechthoek' ? p.L : p.W), small = Math.min(p.W, p.outline === 'rechthoek' ? p.L : p.W);
+    if (set.H === undefined && !R.scale.H && big > 150) { if (p.lid || R.obj === 'doosje') p.H = Math.min(250, Math.max(p.H, Math.round(small * 0.43 / 10) * 10)); else if (R.obj === 'bakje') p.H = Math.max(p.H, Math.round(small * 0.15 / 5) * 5); }
+    if (big > 200 && set.wall === undefined && !R.set.thick) { p.wall = Math.max(p.wall, 3); p.floor = Math.max(p.floor, 3); } }
+  if (O.fam === 'vat' && p.H > 270 && set.D === undefined && !R.scale.D) p.D = Math.max(p.D, Math.round(p.H * 0.33 / 5) * 5); // heel hoog: niet te smal
+  if (O.fam === 'vat' && Math.max(p.H, p.D) > 260 && set.wall === undefined) { p.wall = Math.max(p.wall, 2.4); p.floor = Math.max(p.floor, 3); }
   return clampParams(p);
 }
 export function defaultsFor(fam) {
-  if (fam === 'vat') return { section: 'rond', sides: 6, points: 5, starDepth: 0.62, flutes: 12, fluteDepth: 0.07, petals: 6, petalDepth: 0.16, twist: 0, slant: 0, lean: 0, drain: false, drainD: 6, footring: false, handle: false, lid: false, pocket: '', curve: 1, coaster: 12 };
-  if (fam === 'bak') return { outline: 'rechthoek', sides: 6, points: 5, starDepth: 0.55, petals: 6, petalDepth: 0.2, div: 1, lid: false, corner: 6, coaster: 12 };
-  return { outline: 'rond', sides: 6, points: 5, starDepth: 0.5, petals: 6, petalDepth: 0.2, L: 0, corner: 6, hole: false, holeD: 5, border: true };
+  if (fam === 'vat') return { split: true, joint: 'puzzel', clr: 0.2, glue: true, section: 'rond', sides: 6, points: 5, starDepth: 0.62, flutes: 12, fluteDepth: 0.07, petals: 6, petalDepth: 0.16, twist: 0, slant: 0, lean: 0, drain: false, drainD: 6, footring: false, handle: false, lid: false, pocket: '', curve: 1, coaster: 12 };
+  if (fam === 'bak') return { split: true, joint: 'puzzel', clr: 0.2, glue: true, outline: 'rechthoek', sides: 6, points: 5, starDepth: 0.55, petals: 6, petalDepth: 0.2, div: 1, lid: false, corner: 6, coaster: 12 };
+  return { split: true, joint: 'puzzel', clr: 0.2, glue: true, outline: 'rond', sides: 6, points: 5, starDepth: 0.5, petals: 6, petalDepth: 0.2, L: 0, corner: 6, hole: false, holeD: 5, border: true };
 }
 export function clampParams(p) {
   const c = (k, lo, hi) => { if (p[k] !== undefined) p[k] = Math.min(hi, Math.max(lo, +p[k])); };
-  c('H', 5, 400); c('D', 15, 400); c('W', 10, 400); c('L', 10, 400); c('wall', 0.4, 10); c('floor', 0.6, 10); c('T', 0.8, 10);
+  c('H', 5, 600); c('D', 15, 400); c('W', 10, 800); c('L', 10, 800); c('clr', 0.1, 0.4); c('wall', 0.4, 10); c('floor', 0.6, 10); c('T', 0.8, 10);
   c('sides', 3, 24); c('points', 3, 16); c('flutes', 3, 48); c('petals', 3, 16); c('twist', -360, 360); c('slant', 0, 45); c('lean', 0, 30); c('div', 1, 6);
   return p;
 }

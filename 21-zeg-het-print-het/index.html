@@ -53,6 +53,8 @@
     .tag q { color:var(--muted); font-size:.78rem; quotes:none; }
     .tag.obj q { color:#dfe4ff; }
     .miss { color:var(--muted); font-size:.84rem; margin-top:2px; }
+    .splitbox { display:grid; gap:9px; border:1px solid #c9d3ff; background:#f3f5ff; border-radius:12px; padding:10px 12px; }
+    .plan { background:#fff; border:1px solid var(--line); border-radius:12px; padding:6px; }
     .viewer { position:relative; height:min(58vh,520px); background:linear-gradient(#f3efe6,#e3ddd0); }
     .viewer canvas { display:block; width:100%; height:100%; touch-action:none; }
     .viewer .vhint { position:absolute; left:10px; bottom:8px; font-size:.78rem; color:var(--muted); pointer-events:none; }
@@ -96,6 +98,7 @@
           <div class="chips" id="presets">
             <button type="button" data-t="kerst waxinelichthouder ster met 6 punten 30 graden gedraaid">🎄 Kerst-waxinelichthouder</button>
             <button type="button" data-t="ster vaasje van 15 cm">⭐ Ster-vaasje</button>
+            <button type="button" data-t="vierkante doos met deksel 35 x 35 x 15 cm">📦 Doos 35 × 35 cm met deksel (in delen)</button>
             <button type="button" data-t="cadeaubakje met deksel 8 x 8 x 5 cm">🎁 Cadeaubakje met deksel</button>
             <button type="button" data-t="kerstboom vaasje 18 cm">🎄 Kerstboom-vaasje</button>
             <button type="button" data-t="cadeaudoosje in hartvorm met deksel">❤ Hartjesdoosje</button>
@@ -121,7 +124,7 @@
           <summary>3. Printer (standaard Snapmaker U1)</summary>
           <div class="pad"><div class="bar">
             Bed <input type="number" id="bedX" value="270" min="50" max="1000"> × <input type="number" id="bedY" value="270" min="50" max="1000"> × <input type="number" id="bedZ" value="270" min="50" max="1000"> mm
-          </div><p class="hint">De Snapmaker U1 heeft 270 × 270 × 270 mm. Heb je een andere printer, vul dan zijn maat in.</p></div>
+          </div><p class="hint">De Snapmaker U1 heeft 270 × 270 × 270 mm. Heb je een andere printer, vul dan zijn maat in. Is iets groter, dan splitst de demo het in delen die elk (met 5 mm marge) op het bed passen.</p></div>
         </details>
       </div>
     </div>
@@ -140,6 +143,11 @@
         </div>
         <div class="info" id="info">—</div>
       </div>
+      <div class="card" id="planCard" hidden>
+        <h2>Bouwplan: welk deel waar hoort</h2>
+        <div class="pad"><div class="plan" id="plan"></div><p class="hint" id="planInfo" style="line-height:1.5"></p>
+          <div class="bar"><button class="btn" id="dlPlanSvg" type="button">Bouwplan SVG</button><button class="btn" id="dlPlanPng" type="button">Bouwplan PNG</button></div></div>
+      </div>
       <div class="card">
         <h2>5. Printcontrole</h2>
         <div class="pad"><p class="verdict" id="verdict"></p><ul class="checks" id="checks"></ul></div>
@@ -150,11 +158,13 @@
           <div class="bar" id="dls">
             <button class="btn primary" id="dl3mf" type="button" disabled>⬇ 3MF voor de U1</button>
             <button class="btn" id="dlStl" type="button" disabled>STL</button>
+            <button class="btn" id="dlZip" type="button" hidden>⬇ ZIP: 3MF per plaat + STL per deel</button>
             <span id="dlParts"></span>
             <button class="btn" id="dlSvg" type="button" disabled>SVG voor de xTool</button>
           </div>
           <ul class="help">
             <li><b>3MF</b>: elk onderdeel (bijv. bakje en deksel) is een eigen object, al naast elkaar op het bed. Open hem in Snapmaker Orca.</li>
+            <li><b>Te groot?</b> Dan krijg je één 3MF met alle delen, verdeeld over platen (Snapmaker Orca), of een ZIP met één 3MF per plaat, een STL per deel en het bouwplan.</li>
             <li><b>SVG</b>: op ware grootte in mm. Bij een vaas, pot of bakje is dat een <b>bijpassende onderzetter</b>: rood = snijlijn, blauw gestippeld = waar hij staat (graveren of scoren). Bij een onderzetter, label of hanger is het de vorm zelf.</li>
             <li>PLA, 0,2 mm lagen, 2–3 wanden. Vaasjes en potten printen zonder support als de controle geen overhang meldt.</li>
           </ul>
@@ -167,6 +177,7 @@
             <b>Dingen:</b> vaas, vaasje, knopvaas, fles, beker, mok, kopje, kom, schaal, schaaltje, plantenpot, bloempot, cactuspotje, potje, pennenbak, waxinelichthouder (kaarsenhouder, theelichthouder), kandelaar, bakje, cadeaubakje, doosje, dienblad, onderzetter, label, kersthanger, boekenlegger.<br>
             <b>Vormen:</b> rond, vierkant, rechthoekig, zeshoekig (of <i>8 kanten</i>), ster (<i>6 punten</i>), gegroefd (<i>12 groeven</i>), bloemvorm, hartvorm, kerstboom, gedraaid (<i>30 graden gedraaid</i>), schuine rand, scheef, bol, met hals, taps, recht.<br>
             <b>Extra's:</b> met afvoer, met voetje, met oor, met deksel, met vakken (<i>3 vakken</i>), met gat (ophanggat), dikke of dunne wand.<br>
+            <b>Groot:</b> groter dan het bed mag, bijvoorbeeld <i>vierkante doos met deksel 35 x 35 cm</i>. Bakjes, dozen, dienbladen en platte vormen worden in delen met puzzelnaden gesplitst, hoge vazen in ringen. Een mok met oor of een scheve vorm splitst hij niet.<br>
             <b>Maten:</b> <i>20 cm</i>, <i>15 cm hoog</i>, <i>10 cm breed</i> of <i>doorsnede 8 cm</i>, <i>12 x 8 x 4 cm</i>, <i>wand 2 mm</i>, en woorden als hoog, laag, klein, groot, breed, smal.<br>
             Woorden die hij niet kent of (nog) niet kan, zoals tekst, kleuren of schroefdraad, laat hij zien in plaats van ze stil te negeren. Een kleine tikfout verbetert hij zelf.
           </div>

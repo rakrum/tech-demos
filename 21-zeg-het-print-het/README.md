@@ -49,8 +49,38 @@ Er zit geen AI of taalmodel in. Een eenvoudige woordenlijst doet het werk, dus h
 - **Wanddikte:** de echte dunste plek, ook tussen de punten van een ster of in een groef. Onder 0,8 mm is het ✖, want dan zijn er geen twee lijnen van een 0,4-spuitmond meer. Onder 1,2 mm is het ⚠.
 - **Overhang:** vlakken die schuiner dan 45° naar beneden hangen, zoals ze op het bed liggen. Een plat plafond, zoals boven een holle voetring, noemt hij een brug.
 - **Omvallen:** hij rekent het zwaartepunt uit en hoe ver je het ding kunt kantelen voordat het omvalt. Onder 12° is het ✖ en onder 22° ⚠. Bij hoog en smal raadt hij een brim aan.
-- **Printbed:** past alles op 270 × 270 × 270 mm (Snapmaker U1)? Een andere maat stel je in bij *3. Printer*.
+- **Printbed:** past alles op 270 × 270 × 270 mm (Snapmaker U1)? Een andere maat stel je in bij *3. Printer*. Is het groter, dan splitst de demo het in delen (zie hieronder) en meldt hij hoeveel delen en platen het worden.
 - **Tips:** waxinelichtjes en kaarsen alleen met **LED** (PLA wordt zacht bij ongeveer 60 °C), PLA is niet voedselveilig, en print een vaas voor water met 3 of meer wanden.
+
+## Te groot voor de U1? Splitsen in delen
+
+Het bed van de Snapmaker U1 is 270 × 270 × 270 mm (officiële maat). Typ je iets groters, bijvoorbeeld *vierkante doos met deksel 35 x 35 x 15 cm*, dan knipt de demo het vanzelf in stukken die je los print en daarna in elkaar zet. Dat staat standaard aan; je zet het uit bij *2. Bijstellen* met het vinkje **Te groot voor de U1 → splitsen in delen**.
+
+- **Zo min mogelijk stukken.** Hij zoekt de kleinste verdeling waarbij elk stuk op het bed past, met 5 mm marge rondom. Een lang, smal ding (zoals een boekenlegger van 30 cm) legt hij eerst schuin op het bed; dan hoeft het niet in stukken.
+- **Wat kan hij splitsen?** Bakjes en dozen (met of zonder deksel, ook met vakken), dienbladen en platte vormen zoals een grote onderzetter. Een hoge vaas of pot knipt hij in **ringen**. Wat hij niet splitst, zegt hij er duidelijk bij: een mok of kopje met oor (de naad zou door het oor gaan), een scheve of schuin afgesneden vorm, een kaarsenhouder, en een ronde vorm die te breed is.
+- **Het deksel** wordt op dezelfde lijnen geknipt als de bak, zodat deksel-deel d1 boven bak-deel 1 ligt.
+
+### De verbindingen
+
+- **Zwaluwstaart-puzzel (standaard, het sterkst).** De naad loopt als een puzzelrand door de bodem. Bij elke wand maakt hij de wand aan de binnenkant 8 mm dikker, met daarin nog een zwaluwstaart. Je schuift de delen **van bovenaf** in elkaar: dan haken ze vast en kun je ze niet meer uit elkaar trekken. De lijm hoeft ze alleen nog op hun plek te houden.
+- **Paspennen (bij bakken en dozen).** Een rechte naad met pennetjes van Ø 4 mm die vast aan één deel zitten, en gaten in het andere deel. Ze zitten in de dikkere wandstrook en in een lage rib over de bodem. Zet eerst de delen van één rij in elkaar en schuif daarna de rijen tegen elkaar.
+- **Ringen (hoge vaas).** Elke ring krijgt bovenin een kraag van 10 mm die in de ring erboven schuift. De kraag loopt onderaan schuin uit de wand, zodat hij zonder support te printen is.
+- **Speling:** 0,2 mm per kant (in te stellen van 0,1 tot 0,4 mm). Zit het te strak, neem 0,25–0,3 mm. Zit het te los, neem 0,15 mm.
+- **Lijmgoot:** een smalle extra ruimte van 0,4 mm in de naad, aan de binnenkant (bij platte vormen aan de onderkant). Daar laat je dunne secondelijm in lopen.
+- **Nummers:** elk deel heeft zijn nummer in de bodem aan de binnenkant (1, 2, 3 …). De deksel-delen heten d1, d2 … en hebben hun nummer aan de binnenkant van het deksel. Bij platte vormen staat het nummer gespiegeld aan de onderkant. Het **bouwplan** (SVG of PNG) laat zien welk deel waar hoort.
+
+### Lijm (PLA en PETG)
+
+- **Secondelijm (CA)**, liefst de gel-soort, met een **activatorspray**: snel en sterk genoeg voor een doos.
+- **2K-epoxy** (5- of 30-minutenlijm): het sterkst, en hij vult kleine kiertjes. Goed voor iets dat zwaar wordt.
+- Voor PLA bestaat ook speciale **3D-printlijm**.
+- Altijd eerst **droog passen**. Daarna lijmen, de delen stevig tegen elkaar drukken en vastzetten met tape of lijmklemmen. Even laten uitharden voordat je de doos gebruikt.
+
+### Printen
+
+- **3MF voor de U1:** alle delen in één bestand, verdeeld over platen (plaat 1, plaat 2 …), zoals Snapmaker Orca platen naast elkaar zet. Opent je slicer de platen niet goed, gebruik dan de **ZIP**: daarin zit één 3MF per plaat, een STL per deel, het bouwplan en een korte uitleg.
+- De doos van 35 × 35 × 15 cm wordt 8 delen: 4 bak-delen van 181 × 181 × 150 mm en 4 deksel-delen van 181 × 181 × 8 mm. Elk deel is te groot om er twee naast elkaar op het bed te leggen, dus het zijn 8 platen.
+- Geef je bij een grote doos geen hoogte op, dan kiest hij er zelf een (bij 35 × 35 cm wordt dat 15 cm). Bij grote bakken maakt hij de wand en bodem 3 mm dik en het deksel 3 mm, zodat het stevig blijft.
 
 ## Printen en snijden
 
@@ -64,6 +94,8 @@ Er zit geen AI of taalmodel in. Een eenvoudige woordenlijst doet het werk, dus h
 - Nog niet mogelijk: tekst of namen op het ding, schroefdraad, scharnieren, tuiten, patronen of texturen, en kleuren of materialen. Die woorden laat hij zien onder *Kan ik (nog) niet*.
 - Het oor van een mok is een boog. Die lukt meestal zonder support. De printcontrole meldt het wel als overhang.
 - Een vaas staat op tafel steviger met water erin. De controle rekent met een lege vaas.
+- Het splitsen is op de computer gecontroleerd (elk deel dicht, op het bed, en de delen passen met de gekozen speling). Op een echte printer is het nog niet uitgeprobeerd. Print bij een nieuwe speling eerst twee kleine stukjes om te voelen of het goed past.
+- Splitsen in de hoogte kan alleen bij vazen en potten (ringen). Een bak die hoger is dan het bed splitst hij niet.
 
 ## Licentie en dank
 
@@ -75,5 +107,6 @@ Er zit geen AI of taalmodel in. Een eenvoudige woordenlijst doet het werk, dus h
 - `index.html`: de pagina
 - `app.js`: schuifjes, 3D-beeld en downloads
 - `parse.js`: de Nederlandse woordlezer (woorden en maten naar ding en kenmerken)
-- `shapes.js`: de vormen (Manifold), de printcontrole en de export naar STL, 3MF en SVG
+- `shapes.js`: de vormen (Manifold), de printcontrole en de export naar STL, 3MF (ook met meerdere platen), SVG en ZIP
+- `split.js`: het splitsen in delen: puzzelnaden, paspennen, ringen met kraag, nummers, platen en het bouwplan
 - `screenshot.png`
