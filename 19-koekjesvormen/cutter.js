@@ -19,6 +19,9 @@ export const DEFAULTS = {
   thicken: 0,      // reliëf uit een tekening extra dik maken (mm)
   border: true,    // opstaande rand langs de stempel
   mirror: true,    // spiegelen, zodat koekje en afdruk gelijk zijn aan de tekening
+  contour: false,  // reliëf uit een tekening alleen als contourlijn (lineW breed) in plaats van massief
+  bed: [270, 270], // printbed Snapmaker U1 in mm
+  margin: 5,       // veilige rand rondom op het bed in mm
 };
 
 const SEG = 48;
@@ -124,36 +127,61 @@ export function traceMask(mask, w, h) {
 
 const polyArea = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return a / 2; };
 
-// Maakt van een masker een vorm: omtrek = buitenkant van de grootste (gesloten) vlek, reliëf = de donkere lijnen zelf.
-// gapPx: gaatjes/onderbrekingen tot zo breed (pixels) worden dichtgemaakt voor de omtrek.
+// Lus gladstrijken: herbemonsteren op ~1 px en een lopend gemiddelde (maakt trapjes van pixels weer vloeiend).
+function smoothLoop(pts, r) {
+  r = Math.round(r); if (r < 1 || pts.length < 3) return pts;
+  const n0 = pts.length; const seg = []; let tot = 0;
+  for (let i = 0; i < n0; i++) { const a = pts[i], b = pts[(i + 1) % n0]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); seg.push(l); tot += l; }
+  const N = Math.round(tot); if (N < 4 * r + 4) return pts;
+  let rs = []; let i = 0, acc = 0;
+  for (let k = 0; k < N; k++) { const d = (k / N) * tot; while (acc + seg[i] < d) { acc += seg[i]; i++; }
+    const t = seg[i] ? (d - acc) / seg[i] : 0; const a = pts[i], b = pts[(i + 1) % n0]; rs.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  for (let pass = 0; pass < 2; pass++) {
+    const out = new Array(N);
+    for (let k = 0; k < N; k++) { let x = 0, y = 0; for (let j = -r; j <= r; j++) { const q = rs[(k + j + N * 4) % N]; x += q[0]; y += q[1]; } out[k] = [x / (2 * r + 1), y / (2 * r + 1)]; }
+    rs = out;
+  }
+  return rs;
+}
+
+// Maakt van een masker een vorm.
+// Omtrek = buitenkant (gaten genegeerd) van alle vlekken samen (islands = true; vlekken die elkaar raken of binnen gapPx liggen
+// smelten samen) of alleen van de grootste vlek (islands = false). Reliëf (stempel) = de tekening zelf, mét gaten.
+// gapPx: gaatjes/onderbrekingen/tussenruimtes tot zo breed (pixels) worden dichtgemaakt voor de omtrek.
+// openPx: uitsteeksels dunner dan 2 x openPx (pixels) worden weggehaald. smoothPx: gladstrijken van pixeltrapjes.
 // reliefMask (optioneel): apart masker voor het stempelreliëf, bv. donkere delen binnen een uitgeknipte foto.
-export function shapeFromMask(W, mask, w, h, { gapPx = 4, inner = true, reliefMask = null } = {}) {
+export function shapeFromMask(W, mask, w, h, { gapPx = 4, inner = true, reliefMask = null, islands = false, openPx = 1.2, smoothPx = 0 } = {}) {
   const { CrossSection } = W;
-  const loops = traceMask(mask, w, h).map((l) => l.map(([x, y]) => [x, -y]));
+  const prep = (m) => traceMask(m, w, h).map((l) => smoothLoop(l, smoothPx).map(([x, y]) => [x, -y]));
+  const loops = prep(mask);
   if (!loops.length) throw new Error('Geen tekening gevonden. Probeer een andere drempel of “omkeren”.');
   const all = new CrossSection(loops, 'EvenOdd');
   const closed = all.offset(gapPx, 'Round', 2, 24).offset(-gapPx, 'Round', 2, 24);
   const parts = closed.decompose(); closed.delete();
   if (!parts.length) { all.delete(); throw new Error('Geen gesloten vorm gevonden.'); }
-  parts.sort((a, b) => b.area() - a.area());
-  const big = parts[0];
-  const polys = big.toPolygons();
-  let outer = polys[0]; for (const p of polys) if (Math.abs(polyArea(p)) > Math.abs(polyArea(outer))) outer = p;
-  // losse stukken buiten de grote vorm tellen (stukken binnenin, zoals ogen, horen er gewoon bij)
-  const inside = ([x, y]) => { let c = false; for (let i = 0, j = outer.length - 1; i < outer.length; j = i++) { const [xi, yi] = outer[i], [xj, yj] = outer[j];
+  const info = parts.map((p) => { const polys = p.toPolygons(); let outer = polys[0]; for (const q of polys) if (Math.abs(polyArea(q)) > Math.abs(polyArea(outer))) outer = q;
+    return { p, outer, area: Math.abs(polyArea(outer)) }; });
+  info.sort((a, b) => b.area - a.area);
+  const inPoly = (poly, [x, y]) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j];
     if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
-  const nIslands = 1 + parts.slice(1).filter((p) => p.area() > big.area() * 0.01 && !inside(p.toPolygons()[0][0])).length;
+  const kept = [info[0]]; let others = 0;
+  for (const c of info.slice(1)) {
+    // stukken binnenin een andere vorm (bv. een oog of een stip in een ring) horen er gewoon bij; hele kleine kruimels tellen niet
+    if (c.area < info[0].area * 0.01 || kept.some((k) => inPoly(k.outer, c.outer[0])) || info.some((k) => k !== c && k.area > c.area && inPoly(k.outer, c.outer[0]))) continue;
+    others++; if (islands) kept.push(c);
+  }
   parts.forEach((p) => p.delete());
-  let outline = new CrossSection([outer], 'EvenOdd');
+  let outline = new CrossSection(kept.map((k) => k.outer), 'EvenOdd');
   // trapjes van pixels gladstrijken en dunne uitsteeksels weghalen
-  const sm = outline.offset(-1.2, 'Round', 2, 24).offset(1.2, 'Round', 2, 24); outline.delete(); outline = sm.simplify(0.4); sm.delete();
+  const sm = outline.offset(-openPx, 'Round', 2, 24).offset(openPx, 'Round', 2, 24); outline.delete(); outline = sm.simplify(0.4); sm.delete();
+  if (outline.isEmpty()) { all.delete(); throw new Error('De vorm is te dun of te klein. Maak de vorm groter of schuif aan de drempel.'); }
   let relief = null;
   if (inner && reliefMask) {
-    const rl = traceMask(reliefMask, w, h).map((l) => l.map(([x, y]) => [x, -y]));
+    const rl = prep(reliefMask);
     if (rl.length) { const r0 = new CrossSection(rl, 'EvenOdd'); relief = r0.simplify(0.4); r0.delete(); }
   } else if (inner) relief = all.simplify(0.4);
   all.delete();
-  return { outline, reliefCS: relief, strokes: null, nIslands };
+  return { outline, reliefCS: relief, strokes: null, nKept: kept.length, nIslands: 1 + others };
 }
 
 // ---------- uitsteker + stempel ----------
@@ -254,6 +282,7 @@ export function buildCutter(W, shape, opts = {}) {
         r = T(new CrossSection(r.toPolygons(), 'EvenOdd'));
         // te dunne lijntjes (< 0,6 mm) kan de printer niet maken: weghalen, daarna eventueel dikker maken
         r = T(T(r.offset(-0.3, 'Round', 2, 24)).offset(0.3 + (o.thicken || 0) / 2, 'Round', 2, 24));
+        if (o.contour) { const ri = T(r.offset(-o.lineW, 'Round', 2, 24)); r = T(r.subtract(ri)); }
         rel = r;
       }
       let rel2 = rel ? T(rel.intersect(inside)) : null;
@@ -278,20 +307,33 @@ export function buildCutter(W, shape, opts = {}) {
       info.stampPieces = stamp.decompose().map((m) => { trash.push(m); return m; }).length;
     }
 
-    // naast elkaar leggen (uitsteker links, stempel rechts)
+    // naast elkaar leggen (uitsteker links, stempel rechts; past dat niet op het bed, dan stempel onder de uitsteker)
     const cb = cutter.boundingBox();
     let cutterP = cutter, stampP = null;
+    const avail = [o.bed[0] - 2 * o.margin, o.bed[1] - 2 * o.margin];
     if (stamp) {
       const sb = stamp.boundingBox(); const gap = 8;
-      const dx = (cb.max[0] - cb.min[0] + sb.max[0] - sb.min[0]) / 2 + gap;
-      cutterP = T(cutter.translate([-dx / 2 - (cb.min[0] + cb.max[0]) / 2, 0, 0]));
-      stampP = T(stamp.translate([dx / 2 - (sb.min[0] + sb.max[0]) / 2, 0, 0]));
+      const cw = cb.max[0] - cb.min[0], ch = cb.max[1] - cb.min[1], sw = sb.max[0] - sb.min[0], sh = sb.max[1] - sb.min[1];
+      const beside = cw + sw + gap <= avail[0] && Math.max(ch, sh) <= avail[1];
+      const stacked = Math.max(cw, sw) <= avail[0] && ch + sh + gap <= avail[1];
+      info.layout = beside ? 'naast elkaar' : stacked ? 'onder elkaar' : 'aparte platen';
+      if (!beside && stacked) {
+        const dy = (ch + sh) / 2 + gap;
+        cutterP = T(cutter.translate([-(cb.min[0] + cb.max[0]) / 2, dy / 2 - (cb.min[1] + cb.max[1]) / 2, 0]));
+        stampP = T(stamp.translate([-(sb.min[0] + sb.max[0]) / 2, -dy / 2 - (sb.min[1] + sb.max[1]) / 2, 0]));
+      } else {
+        const dx = (cw + sw) / 2 + gap;
+        cutterP = T(cutter.translate([-dx / 2 - (cb.min[0] + cb.max[0]) / 2, 0, 0]));
+        stampP = T(stamp.translate([dx / 2 - (sb.min[0] + sb.max[0]) / 2, 0, 0]));
+      }
     }
     const C = meshOf(cutterP); const S = stampP ? meshOf(stampP) : null;
     const box = (man) => { const b = man.boundingBox(); return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]; };
+    info.avail = avail;
     info.cutterSize = box(cutter); info.stampSize = stamp ? box(stamp) : null;
     info.cutterVolume = cutter.volume(); info.stampVolume = stamp ? stamp.volume() : 0;
     info.status = cutter.status();
+    info.fits = info.cutterSize[0] <= avail[0] + 1e-6 && info.cutterSize[1] <= avail[1] + 1e-6 && info.cutterSize[2] <= 270 - o.margin && (!info.stampSize || (info.stampSize[0] <= avail[0] + 1e-6 && info.stampSize[1] <= avail[1] + 1e-6));
     info.cutterCheck = checkMesh(C); info.stampCheck = S ? checkMesh(S) : null;
     return { cutter: C, stamp: S, info, opts: o };
   } finally {

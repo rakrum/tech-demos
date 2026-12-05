@@ -61,7 +61,7 @@
 <body>
 <main>
   <h1>Koekjesvormenmaker</h1>
-  <p class="sub">Maak je eigen <b>koekjesuitsteker</b> met een passende <b>stempel</b> voor de Snapmaker U1. Kies een kerstvorm of sleep een tekening of foto erin, stel de maat in millimeters in en download een STL of 3MF. De stempel drukt de binnentekening in het deeg. Alles gebeurt in je eigen browser; je plaatje wordt nergens geüpload.</p>
+  <p class="sub">Maak je eigen <b>koekjesuitsteker</b> met een passende <b>stempel</b> voor de Snapmaker U1. Kies een kerstvorm of maak een <b>Eigen vorm</b> van een logo, tekening of foto (SVG, PNG, JPG, WEBP of iPhone-HEIC; slepen, plakken of kiezen), stel de maat in millimeters in en download een STL of 3MF. De stempel drukt de binnentekening in het deeg. Alles gebeurt in je eigen browser; je plaatje wordt nergens geüpload.</p>
   <div class="layout">
     <div>
       <div class="card">
@@ -69,11 +69,12 @@
         <div class="pad">
           <div class="seg" id="presets"></div>
           <div class="bar" style="margin-top:10px">
-            <button class="btn primary" id="pick" type="button">📷 Eigen tekening of foto</button>
+            <button class="btn primary" id="pick" type="button">📷 Eigen vorm</button>
             <button class="btn" id="sample" type="button">✏️ Voorbeeldtekening</button>
-            <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg">
+            <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.svg,.heic,.heif">
           </div>
-          <div class="drop" id="drop">…of sleep een PNG, JPG of SVG hierheen. Het best werkt een donkere tekening op wit papier, of een uitgeknipte foto met doorzichtige achtergrond.</div>
+          <div class="drop" id="drop">…of sleep of plak (Ctrl/⌘+V) een SVG, PNG, JPG, WEBP of HEIC hierheen. Het best werkt een donkere vorm op een witte achtergrond, of een uitgeknipt plaatje met doorzichtige achtergrond (een SVG of logo-PNG zonder achtergrond is ideaal).</div>
+          <p class="hint" style="margin:8px 0 0"><b>🔒 Je logo blijft op je eigen apparaat; er wordt niets geüpload.</b> Alleen voor persoonlijk gebruik: let op de merk- en auteursrechten van wat je erin zet.</p>
           <div id="imgOpts" hidden>
             <canvas id="trace"></canvas>
             <p class="hint" style="margin:6px 0 10px">Grijs = je tekening, <b style="color:#e0682b">oranje lijn</b> = waar de uitsteker snijdt.</p>
@@ -83,11 +84,20 @@
                 <span class="hint" id="thrVal">128</span>
               </label>
               <label class="row"><input type="checkbox" id="invert"> Omkeren (lichte tekening op donkere achtergrond)</label>
-              <label>Gaatjes dichten
-                <input type="range" id="gap" min="0" max="6" step="0.5" value="1.5">
-                <span class="hint" id="gapVal">1,5 mm — sluit kleine onderbrekingen in de buitenlijn</span>
+              <div class="seg" id="islandsSeg" role="radiogroup" aria-label="Losse delen">
+                <label class="row"><input type="radio" name="islands" id="islandsAll" checked> Alle delen samen</label>
+                <label class="row"><input type="radio" name="islands" id="islandsBig"> Alleen de grootste vorm</label>
+              </div>
+              <span class="hint" style="margin-top:-6px">Delen die elkaar raken of overlappen (zoals twee letters) worden één uitsteker. Losse delen ver uit elkaar krijgen elk een eigen rand.</span>
+              <label>Delen samenvoegen / gaatjes dichten
+                <input type="range" id="gap" min="0" max="10" step="0.5" value="1.5">
+                <span class="hint" id="gapVal">1,5 mm — sluit gaatjes en smelt delen samen die dichter bij elkaar liggen</span>
               </label>
-              <label class="row"><input type="checkbox" id="inner" checked> Binnentekening op de stempel</label>
+              <div class="fields" style="gap:6px">
+                <label class="row"><input type="radio" name="mode" id="modeB" checked> Uitsteker + stempel met binnentekening</label>
+                <label class="row"><input type="radio" name="mode" id="modeA"> Alleen de buitenomtrek (klassieke uitsteker, gaten genegeerd)</label>
+              </div>
+              <label class="row" id="contourLabel"><input type="checkbox" id="contour"> Stempel alleen met contourlijnen (niet massief)</label>
               <label id="thickLabel">Lijnen op de stempel dikker maken
                 <input type="range" id="thicken" min="0" max="2" step="0.1" value="0.4">
                 <span class="hint" id="thickenVal">0,4 mm</span>
@@ -101,7 +111,7 @@
         <h2>2. Maat en uitsteker</h2>
         <div class="pad"><div class="fields">
           <label>Grootte van het koekje (langste zijde)
-            <input type="range" id="size" min="40" max="120" step="1" value="75">
+            <input type="range" id="size" min="40" max="200" step="1" value="75">
             <span class="hint" id="sizeVal">75 mm</span>
           </label>
           <label>Wanddikte

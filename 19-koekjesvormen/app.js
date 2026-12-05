@@ -29,24 +29,28 @@ const sliders = {
   rimW: (v) => nl(v) + ' mm — de platte rand op het printbed; hier duw je op', rimT: (v) => nl(v) + ' mm',
   clearance: (v) => nl(v) + ' mm — zoveel kleiner dan het koekje', plateT: (v) => nl(v) + ' mm',
   reliefH: (v) => nl(v) + ' mm — zo diep komt de tekening in het deeg', lineW: (v) => nl(v) + ' mm',
-  thicken: (v) => nl(v) + ' mm', gap: (v) => nl(v) + ' mm — sluit kleine onderbrekingen in de buitenlijn',
+  thicken: (v) => nl(v) + ' mm', gap: (v) => nl(v) + ' mm — sluit gaatjes en smelt delen samen die dichter bij elkaar liggen',
   thr: (v) => String(v),
 };
 for (const [id, fmt] of Object.entries(sliders)) {
   const upd = () => { $(id + 'Val').textContent = fmt(+$(id).value); };
   upd(); $(id).addEventListener('input', () => { upd(); if (id === 'thr') remask(); schedule(); });
 }
-for (const id of ['thinEdge', 'stamp', 'border', 'inner']) $(id).addEventListener('change', () => { syncOff(); schedule(); });
+for (const id of ['thinEdge', 'stamp', 'border', 'contour', 'islandsAll', 'islandsBig']) $(id).addEventListener('change', () => { syncOff(); schedule(); });
+// modus: A = alleen buitenomtrek (geen stempel), B = uitsteker + stempel met binnentekening
+for (const id of ['modeA', 'modeB']) $(id).addEventListener('change', () => { $('stamp').checked = $('modeB').checked; syncOff(); schedule(); });
 $('invert').addEventListener('change', () => { remask(); schedule(); });
+const innerOn = () => $('modeB').checked;
 function syncOff() {
   $('stampFields').style.opacity = $('stamp').checked ? 1 : 0.45;
   $('rimTLabel').classList.toggle('off', +$('rimW').value === 0);
-  $('thickLabel').classList.toggle('off', !$('inner').checked);
+  $('thickLabel').classList.toggle('off', !innerOn());
+  $('contourLabel').classList.toggle('off', !innerOn());
 }
 $('rimW').addEventListener('input', syncOff); syncOff();
 
 // ---------- plaatjes ----------
-const MAXPX = 400;
+const MAXPX = 800;
 function otsu(lum, valid) {
   const hist = new Float64Array(256); let n = 0;
   for (let i = 0; i < lum.length; i++) if (!valid || valid[i]) { hist[lum[i]]++; n++; }
@@ -58,16 +62,19 @@ function otsu(lum, valid) {
 }
 function useImage(img, name) {
   const iw = img.naturalWidth || img.width || 512, ih = img.naturalHeight || img.height || 512;
-  const k = Math.min(1, MAXPX / Math.max(iw, ih)) || 1; const sc = Math.max(iw, ih) < 200 ? 200 / Math.max(iw, ih) : k;
+  const k = Math.min(1, MAXPX / Math.max(iw, ih)) || 1; const sc = Math.max(iw, ih) < 400 ? 400 / Math.max(iw, ih) : k;
   const w = Math.max(8, Math.round(iw * sc)), h = Math.max(8, Math.round(ih * sc));
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true });
   g.drawImage(img, 0, 0, w, h);
   const d = g.getImageData(0, 0, w, h).data;
-  const lum = new Uint8Array(w * h), alpha = new Uint8Array(w * h); let clear = 0;
+  const lum = new Uint8Array(w * h), alpha = new Uint8Array(w * h); let clear = 0, lo = 255, hi = 0;
   for (let i = 0; i < w * h; i++) { const a = d[i * 4 + 3] / 255; alpha[i] = a >= 0.5 ? 1 : 0; if (!alpha[i]) clear++;
-    lum[i] = Math.round((0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) * a + 255 * (1 - a)); }
+    lum[i] = Math.round((0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) * a + 255 * (1 - a));
+    if (alpha[i]) { if (lum[i] < lo) lo = lum[i]; if (lum[i] > hi) hi = lum[i]; } }
   const alphaMode = clear > w * h * 0.03;
-  state.img = { w, h, lum, alpha, alphaMode };
+  // één kleur op een doorzichtige achtergrond (bv. een zwart of wit logo): dan is de hele vorm de tekening
+  const uniform = alphaMode && hi - lo < 40;
+  state.img = { w, h, lum, alpha, alphaMode, uniform };
   $('thr').value = otsu(lum, alphaMode ? alpha : null); $('thrVal').textContent = $('thr').value;
   $('invert').checked = false;
   state.source = { type: 'image' }; state.name = (name || 'tekening').replace(/\.[a-z0-9]+$/i, '');
@@ -78,16 +85,83 @@ function remask() {
   const I = state.img; if (!I) return;
   const thr = +$('thr').value, inv = $('invert').checked; const n = I.w * I.h;
   const dark = new Uint8Array(n); for (let i = 0; i < n; i++) dark[i] = (inv ? I.lum[i] > thr : I.lum[i] < thr) ? 1 : 0;
-  if (I.alphaMode) { const rm = new Uint8Array(n); for (let i = 0; i < n; i++) rm[i] = I.alpha[i] && dark[i]; state.mask = { mask: I.alpha, relief: rm }; }
+  if (I.alphaMode) { const rm = new Uint8Array(n); for (let i = 0; i < n; i++) rm[i] = I.alpha[i] && (I.uniform ? !inv : dark[i]); state.mask = { mask: I.alpha, relief: rm }; }
   else state.mask = { mask: dark, relief: null };
 }
-function loadFile(f) {
+
+// bestandstype bepalen aan de hand van de eerste bytes, dan de extensie (de MIME-type is bij HEIC en geplakte bestanden vaak leeg)
+async function sniff(f) {
+  const buf = new Uint8Array(await f.slice(0, 65536).arrayBuffer());
+  const asc = (a, b) => String.fromCharCode(...buf.subarray(a, b));
+  if (buf[0] === 0x89 && asc(1, 4) === 'PNG') return 'png';
+  if (buf[0] === 0xFF && buf[1] === 0xD8) return 'jpg';
+  if (asc(0, 4) === 'RIFF' && asc(8, 12) === 'WEBP') return 'webp';
+  if (asc(0, 3) === 'GIF') return 'gif';
+  if (asc(0, 2) === 'BM') return 'bmp';
+  if (asc(4, 8) === 'ftyp') { const br = asc(8, 12); if (/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)/.test(br)) return 'heic'; if (br === 'avif' || br === 'avis') return 'avif'; }
+  const txt = new TextDecoder().decode(buf).replace(/^\uFEFF/, '');
+  if (/<svg[\s>]/i.test(txt)) return 'svg';
+  const ext = (f.name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
+  if (ext === 'heic' || ext === 'heif') return 'heic';
+  if (ext === 'svg') return 'svg';
+  if (['png', 'webp', 'gif', 'bmp', 'avif'].includes(ext)) return ext;
+  if (ext === 'jpg' || ext === 'jpeg') return 'jpg';
+  const t = (f.type || '').toLowerCase();
+  if (t.includes('svg')) return 'svg'; if (t.includes('heic') || t.includes('heif')) return 'heic';
+  return null;
+}
+function decode(blob) {
+  return new Promise((res, rej) => { const url = URL.createObjectURL(blob); const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); }; img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); }; img.src = url; });
+}
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('script')); document.head.appendChild(s); });
+}
+async function heicToBlob(f) {
+  if (!window.heic2any) await loadScript('https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js');
+  const out = await window.heic2any({ blob: new Blob([await f.arrayBuffer()], { type: 'image/heic' }), toType: 'image/png' });
+  return Array.isArray(out) ? out[0] : out;
+}
+// SVG: vul en lijn tellen allebei mee (de browser tekent alles, met transformaties en klemmen), op een doorzichtige achtergrond
+function prepSvg(text) {
+  const doc = new DOMParser().parseFromString(text.replace(/^\uFEFF/, ''), 'image/svg+xml');
+  const root = doc.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) throw new Error('Deze SVG kon niet worden gelezen.');
+  const num = (v) => { const m = String(v || '').match(/^\s*([\d.]+)\s*(px)?\s*$/); return m ? parseFloat(m[1]) : 0; };
+  let vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || vb.some((x) => !isFinite(x)) || vb[2] <= 0 || vb[3] <= 0) {
+    const w = num(root.getAttribute('width')), h = num(root.getAttribute('height'));
+    if (w && h) vb = [0, 0, w, h];
+    else { // geen maat: de tekening zelf opmeten
+      const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-9999px;top:0;width:10px;height:10px;overflow:hidden';
+      const clone = document.importNode(root, true); host.appendChild(clone); document.body.appendChild(host);
+      let bb = null; try { bb = clone.getBBox(); } catch {} host.remove();
+      if (!bb || !bb.width || !bb.height) throw new Error('Deze SVG heeft geen maat en geen zichtbare vormen.');
+      const pad = Math.max(bb.width, bb.height) * 0.02; vb = [bb.x - pad, bb.y - pad, bb.width + 2 * pad, bb.height + 2 * pad];
+    }
+  }
+  const k = MAXPX / Math.max(vb[2], vb[3]);
+  root.setAttribute('viewBox', vb.join(' ')); root.setAttribute('width', String(Math.round(vb[2] * k))); root.setAttribute('height', String(Math.round(vb[3] * k)));
+  if (!root.getAttribute('xmlns')) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  return new Blob([new XMLSerializer().serializeToString(root)], { type: 'image/svg+xml' });
+}
+async function loadFile(f) {
   if (!f) return;
-  if (f.size > 15e6) { setStatus('Dit bestand is te groot (max. 15 MB).', 'err'); return; }
-  const url = URL.createObjectURL(f); const img = new Image();
-  img.onload = () => { useImage(img, f.name); URL.revokeObjectURL(url); };
-  img.onerror = () => setStatus('Dit plaatje kon niet worden geopend. Probeer een PNG of JPG.', 'err');
-  img.src = url;
+  if (f.size > 25e6) { setStatus('Dit bestand is te groot (max. 25 MB).', 'err'); return; }
+  try {
+    const kind = await sniff(f);
+    let img;
+    if (kind === 'svg') img = await decode(prepSvg(await f.text()));
+    else if (kind === 'heic') {
+      setStatus('iPhone-foto (HEIC) wordt omgezet…');
+      try { img = await decode(f); } catch { img = await decode(await heicToBlob(f)); } // Safari kan HEIC zelf
+    } else if (kind) img = await decode(f.type ? f : new Blob([f], { type: 'image/' + (kind === 'jpg' ? 'jpeg' : kind) }));
+    else img = await decode(f); // onbekend: toch proberen
+    useImage(img, f.name);
+  } catch (e) {
+    console.warn(e);
+    setStatus(String(e.message || '').startsWith('Deze SVG') ? e.message : 'Dit plaatje kon niet worden geopend. Probeer een SVG, PNG, JPG, WEBP of HEIC.', 'err');
+  }
 }
 $('pick').onclick = () => $('file').click();
 $('file').onchange = (e) => { loadFile(e.target.files[0]); e.target.value = ''; };
@@ -97,6 +171,15 @@ const drop = $('drop');
 drop.addEventListener('drop', (e) => loadFile(e.dataTransfer.files[0]));
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => { e.preventDefault(); if (e.target !== drop) loadFile(e.dataTransfer?.files?.[0]); });
+// plakken: een plaatje of bestand van het klembord, of SVG-code als tekst
+document.addEventListener('paste', (e) => {
+  const cd = e.clipboardData; if (!cd) return;
+  let f = cd.files && cd.files[0];
+  if (!f) for (const it of cd.items || []) if (it.kind === 'file') { f = it.getAsFile(); break; }
+  if (f) { e.preventDefault(); loadFile(f); return; }
+  const t = cd.getData('text/plain');
+  if (/<svg[\s>]/i.test(t)) { e.preventDefault(); loadFile(new File([t], 'geplakt.svg', { type: 'image/svg+xml' })); }
+});
 
 // voorbeeldtekening: een sneeuwpop met zwarte lijnen, zoals met een stift getekend
 function sampleDrawing() {
@@ -167,7 +250,7 @@ function show(r) {
 // ---------- opbouwen ----------
 function opts() {
   const o = {}; for (const k of ['size', 'wall', 'height', 'rimW', 'rimT', 'clearance', 'plateT', 'reliefH', 'lineW', 'thicken']) o[k] = +$(k).value;
-  o.thinEdge = $('thinEdge').checked; o.stamp = $('stamp').checked; o.border = $('border').checked; return o;
+  o.thinEdge = $('thinEdge').checked; o.stamp = $('stamp').checked; o.border = $('border').checked; o.contour = $('contour').checked; return o;
 }
 let timer = null, pending = false;
 function schedule() { clearTimeout(timer); timer = setTimeout(rebuild, 120); }
@@ -187,19 +270,28 @@ async function rebuild() {
       for (let y = 0; y < I.h; y++) for (let x = 0; x < I.w; x++) if (M.mask[y * I.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       if (x1 < x0) throw new Error('Geen tekening gevonden. Schuif aan de drempel of zet “omkeren” aan.');
       const pxPerMm = Math.max(x1 - x0 + 1, y1 - y0 + 1) / o.size;
-      shape = shapeFromMask(wasm, M.mask, I.w, I.h, { gapPx: Math.max(0.01, +$('gap').value * pxPerMm / 2), inner: $('inner').checked, reliefMask: M.relief });
+      shape = shapeFromMask(wasm, M.mask, I.w, I.h, { gapPx: Math.max(0.01, +$('gap').value * pxPerMm / 2), inner: innerOn(), reliefMask: M.relief, islands: $('islandsAll').checked,
+        openPx: Math.max(1, 0.25 * pxPerMm), smoothPx: Math.min(4, 0.2 * pxPerMm) });
       drawTrace(shape);
     }
     const r = buildCutter(wasm, shape, o);
     result = r; cc.info = r.info; cc.error = null; cc.builds++;
     show(r);
-    const i = r.info; const ok = i.cutterCheck.ok && i.cutterPieces === 1 && (!r.stamp || (i.stampCheck.ok && i.stampPieces === 1));
+    const i = r.info; const multi = (shape.nKept || 1) > 1;
+    const okMesh = i.cutterCheck.ok && (multi || i.cutterPieces === 1) && (!r.stamp || (i.stampCheck.ok && (multi || i.stampPieces === 1)));
+    const ok = okMesh && i.fits;
     $('info').innerHTML = `Koekje <b>${nl(i.cookie[0])} × ${nl(i.cookie[1])} mm</b> · uitsteker ${nl(i.cutterSize[0])} × ${nl(i.cutterSize[1])} × ${nl(i.cutterSize[2])} mm` +
       (r.stamp ? ` · stempel ${nl(i.stampSize[0])} × ${nl(i.stampSize[1])} × ${nl(i.stampSize[2])} mm` : '') +
+      `<br>Printbed U1 270 × 270 mm, bruikbaar ${nl(i.avail[0], 0)} × ${nl(i.avail[1], 0)} mm (5 mm rand): ${i.fits ? '✔ past' : '✖ past niet'}` +
+      (r.stamp ? ` · in de 3MF ${i.layout}` : '') +
       (r.stamp && i.reliefArea < 1 ? '<br>Let op: er staat (bijna) geen tekening op de stempel.' : '');
-    setStatus((ok ? '<b>✔ printklaar</b>: elk onderdeel is één dicht, waterdicht geheel' : '⚠ niet helemaal dicht of in losse stukjes; probeer meer “gaatjes dichten” of een grotere maat') +
-      (shape.nIslands > 1 ? ' · alleen de grootste vorm is gebruikt' : '') + ` <span style="opacity:.6">· ${Math.round(performance.now() - t0)} ms</span>`, ok ? 'ok' : 'err');
-    $('dl3mf').disabled = $('dlCut').disabled = false; $('dlStamp').disabled = !r.stamp;
+    const extra = (multi ? ` · ${shape.nKept} losse delen` : '') +
+      (!multi && shape.nIslands > 1 ? ' · alleen de grootste vorm is gebruikt (kies “Alle delen samen” voor de rest)' : '') +
+      (multi && shape.nIslands > shape.nKept ? ` · ${shape.nIslands - shape.nKept} deel/delen weggelaten` : '');
+    setStatus((ok ? '<b>✔ printklaar</b>: elk onderdeel is één dicht, waterdicht geheel' : !i.fits ? '⚠ past niet op het printbed (max. 260 × 260 mm met 5 mm rand): kies een kleinere maat' : '⚠ niet helemaal dicht of in losse stukjes; probeer meer “gaatjes dichten” of een grotere maat') +
+      extra + ` <span style="opacity:.6">· ${Math.round(performance.now() - t0)} ms</span>`, ok ? 'ok' : 'err');
+    result.fits = i.fits;
+    $('dl3mf').disabled = $('dlCut').disabled = !i.fits; $('dlStamp').disabled = !r.stamp || !i.fits;
   } catch (e) {
     console.warn(e); cc.error = String(e.message || e);
     setStatus('Dit lukte niet: ' + cc.error, 'err');
