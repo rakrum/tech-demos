@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Textuur op je print · Tech demo 24</title>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+      "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js"
+  } }
+  </script>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2333; --muted:#5d6577; --accent:#4f6bff; --line:#e3e6ef; --err:#c0392b; --warn:#b5651d; --ok:#1e8e4e; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+    h1 { font-size:1.6rem; margin:0 0 4px; }
+    h2 { font-size:1.05rem; margin:0; padding:12px 14px; border-bottom:1px solid var(--line); }
+    .sub { color:var(--muted); margin:0 0 16px; line-height:1.45; }
+    .layout { display:grid; grid-template-columns:minmax(280px,390px) 1fr; gap:16px; align-items:start; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 2px 10px rgba(20,30,60,.05); margin-bottom:16px; }
+    .pad { padding:12px 14px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .fields { display:grid; gap:11px; font-size:.92rem; }
+    .fields label { display:flex; flex-direction:column; gap:3px; }
+    .fields .lab { display:flex; justify-content:space-between; gap:8px; }
+    .fields .lab b { font-weight:600; color:var(--ink); }
+    input[type=range] { width:100%; accent-color:var(--accent); }
+    input[type=checkbox] { accent-color:var(--accent); }
+    label.row { flex-direction:row !important; align-items:center; gap:8px; }
+    .hint { color:var(--muted); font-size:.82rem; }
+    .btn { white-space:nowrap; display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:8px 12px; font-size:.95rem; cursor:pointer; }
+    .btn:hover:not(:disabled) { border-color:var(--accent); }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .seg { display:flex; flex-wrap:wrap; gap:6px; }
+    .seg button { border:1px solid var(--line); background:#fff; padding:6px 10px; font-size:.9rem; cursor:pointer; color:var(--ink); border-radius:10px; }
+    .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .say { display:flex; gap:8px; }
+    .say input { flex:1; min-width:0; font-size:1.05rem; padding:10px 12px; border:1px solid var(--line); border-radius:12px; }
+    .say input:focus { outline:2px solid rgba(79,107,255,.35); border-color:var(--accent); }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .chips button { border:1px solid var(--line); background:#fbfbfe; border-radius:999px; padding:5px 10px; font-size:.84rem; cursor:pointer; color:var(--ink); }
+    .chips button:hover { border-color:var(--accent); color:var(--accent); }
+    .read { margin-top:12px; font-size:.9rem; line-height:1.7; }
+    .tag { display:inline-block; border-radius:8px; padding:1px 8px; margin:0 4px 4px 0; font-size:.84rem; background:#eef1ff; color:#2f3f9e; }
+    .tag.obj { background:var(--accent); color:#fff; font-weight:600; }
+    .tag.num { background:#e7f6ee; color:#17663a; }
+    .tag.size { background:#fff3e3; color:#8a4b0c; }
+    .tag q { color:var(--muted); font-size:.78rem; quotes:none; }
+    .tag.obj q { color:#dfe4ff; }
+    .miss { color:var(--muted); font-size:.84rem; margin-top:2px; }
+    .splitbox { display:grid; gap:9px; border:1px solid #c9d3ff; background:#f3f5ff; border-radius:12px; padding:10px 12px; }
+    .plan { background:#fff; border:1px solid var(--line); border-radius:12px; padding:6px; }
+    .viewer { position:relative; height:min(58vh,520px); background:linear-gradient(#f3efe6,#e3ddd0); }
+    .viewer canvas { display:block; width:100%; height:100%; touch-action:none; }
+    .viewer .vhint { position:absolute; left:10px; bottom:8px; font-size:.78rem; color:var(--muted); pointer-events:none; }
+    .viewer .busy { position:absolute; right:10px; top:8px; font-size:.8rem; color:var(--muted); display:none; }
+    .info { font-size:.9rem; color:var(--muted); padding:10px 14px; border-top:1px solid var(--line); line-height:1.55; }
+    ul.checks { list-style:none; padding:0; margin:0; font-size:.92rem; line-height:1.45; }
+    ul.checks li { padding:6px 0 6px 28px; position:relative; border-bottom:1px dashed var(--line); }
+    ul.checks li:last-child { border-bottom:0; }
+    ul.checks li::before { position:absolute; left:2px; top:5px; font-size:1rem; }
+    ul.checks li.ok::before { content:"✔"; color:var(--ok); }
+    ul.checks li.warn::before { content:"⚠"; color:var(--warn); }
+    ul.checks li.err::before { content:"✖"; color:var(--err); }
+    ul.checks li.tip::before { content:"💡"; font-size:.9rem; }
+    ul.checks li.err { color:var(--err); }
+    .verdict { font-weight:600; margin:0 0 6px; }
+    .verdict.ok { color:var(--ok); } .verdict.err { color:var(--err); } .verdict.warn { color:var(--warn); }
+    .status { font-size:.9rem; color:var(--muted); margin:8px 0 0; min-height:1.2em; }
+    .status.err { color:var(--err); }
+    select, input[type=number] { font-size:.95rem; padding:6px 8px; border:1px solid var(--line); border-radius:10px; }
+    input[type=number] { width:70px; }
+    details summary { cursor:pointer; padding:12px 14px; font-weight:600; }
+    ul.help { color:var(--muted); font-size:.88rem; padding-left:18px; margin:8px 0 0; line-height:1.5; }
+    footer { margin-top:8px; font-size:.8rem; color:var(--muted); line-height:1.5; }
+    a { color:var(--accent); }
+    @media (max-width:860px) { .layout { grid-template-columns:1fr; } .viewer { height:44vh; min-height:280px; } }
+  
+    .tex { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+    .tex button { border:2px solid var(--line); border-radius:10px; padding:0; background:#fff; cursor:pointer; overflow:hidden; font-size:.72rem; color:var(--ink); display:flex; flex-direction:column; }
+    .tex button img, .tex button span.none { width:100%; aspect-ratio:1; object-fit:cover; display:block; background:#eee; }
+    .tex button span.none { display:flex; align-items:center; justify-content:center; font-size:1.2rem; color:var(--muted); }
+    .tex button i { font-style:normal; padding:2px 0 3px; }
+    .tex button.on { border-color:var(--accent); box-shadow:0 0 0 2px rgba(79,107,255,.25); }
+    .drop { border:2px dashed #c9d3ff; border-radius:12px; padding:10px; text-align:center; color:var(--muted); font-size:.88rem; }
+    .drop.drag { background:#eef1ff; border-color:var(--accent); }
+    .stats { font-size:.9rem; line-height:1.6; padding:10px 14px; border-top:1px solid var(--line); }
+    .stats .warn { color:var(--warn); font-weight:600; } .stats .err { color:var(--err); font-weight:600; } .stats .ok { color:var(--ok); }
+    .stampPrev { max-width:100%; max-height:70px; background:#fff repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0/12px 12px; border:1px solid var(--line); border-radius:8px; }
+    .layout > div:last-child { position:sticky; top:12px; }
+    @media (max-width:860px) { .layout > div:last-child { position:static; } }
+    .viewer.picking canvas { cursor:crosshair; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Textuur op je print</h1>
+  <p class="sub">Geef elk 3D-model een echte textuur: <b>kartel</b> voor grip op een handvat, <b>houtnerf</b>, <b>leer</b>, <b>carbon</b> en meer, of zet je <b>eigen logo of naam</b> er als stempel op. De vorm zelf krijgt de textuur (geen verf), dus je slicet en print hem gewoon op de <b>Snapmaker U1</b>. Alles gebeurt in je eigen browser; je bestanden gaan nergens heen. Geïnspireerd op <a href="https://bumpmesh.com" target="_blank" rel="noopener">BumpMesh van CNC Kitchen</a>.</p>
+  <div class="layout">
+    <div>
+      <div class="card">
+        <h2>1. Kies een model</h2>
+        <div class="pad">
+          <div class="seg" id="samples">
+            <button type="button" data-s="vaas" class="on">🏺 Vaas</button>
+            <button type="button" data-s="handvat">🔧 Handvat</button>
+            <button type="button" data-s="doosje">📦 Doosje</button>
+          </div>
+          <div class="drop" id="drop" style="margin-top:10px">Of sleep je eigen <b>STL</b> of <b>3MF</b> hierheen<br><button class="btn" type="button" id="pickModel" style="margin-top:6px">Eigen model kiezen…</button></div>
+          <input type="file" id="modelFile" accept=".stl,.3mf,model/stl,model/3mf,application/sla,application/vnd.ms-pki.stl,application/octet-stream" hidden>
+          <p class="hint" id="modelInfo"></p>
+        </div>
+      </div>
+      <div class="card">
+        <h2>2. Kies een textuur</h2>
+        <div class="pad"><div class="tex" id="texList"></div>
+          <p class="hint" style="margin:8px 0 0">Eigen patroon (herhalend)? <button class="btn" type="button" id="pickPattern" style="padding:4px 9px;font-size:.85rem">Plaatje kiezen…</button> <span id="patName"></span></p>
+          <input type="file" id="patternFile" accept="image/*,.heic,.heif,.svg" hidden>
+        </div>
+      </div>
+      <div class="card">
+        <h2>3. Instellen</h2>
+        <div class="pad"><div class="fields">
+          <label><span class="lab">Diepte <b id="depthV"></b></span><input type="range" id="depth" min="0.2" max="2" step="0.05" value="0.6"></label>
+          <label><span class="lab">Grootte van het patroon <b id="scaleV"></b></span><input type="range" id="scale" min="2" max="60" step="0.5" value="5"></label>
+          <label><span class="lab">Draaien <b id="rotV"></b></span><input type="range" id="rot" min="0" max="180" step="5" value="0"></label>
+          <div><span class="lab" style="display:block;margin-bottom:4px">Hoe leggen</span><div class="seg" id="mode">
+            <button type="button" data-m="wrap" class="on">Rondom (rond model)</button><button type="button" data-m="box">Per zijkant (hoekig)</button><button type="button" data-m="auto">Automatisch</button></div></div>
+          <div><span class="lab" style="display:block;margin-bottom:4px">Waar</span><div class="seg" id="area">
+            <button type="button" data-a="all" class="on">Overal</button><button type="button" data-a="sides">Alleen zijkanten</button><button type="button" data-a="selected">Zelf kiezen</button></div>
+            <p class="hint" id="pickHint" hidden>Klik in het 3D-beeld op een vlak om het aan of uit te zetten (oranje = textuur). <button class="btn" type="button" id="clearSel" style="padding:3px 8px;font-size:.82rem">Wissen</button></p></div>
+          <label class="row"><input type="checkbox" id="exBottom" checked> Onderkant glad laten (ligt plat op het bed)</label>
+          <label class="row"><input type="checkbox" id="exTop" checked> Bovenkant glad laten</label>
+          <label class="row"><input type="checkbox" id="invert"> Patroon omkeren (hoog wordt laag)</label>
+          <label><span class="lab">Detail (kleinste driehoek) <b id="detailV"></b></span><input type="range" id="detail" min="0.2" max="2" step="0.05" value="0.5">
+            <span class="hint">Kleiner = scherpere textuur, maar meer driehoeken en een groter bestand.</span></label>
+        </div></div>
+      </div>
+      <div class="card">
+        <h2>4. Eigen stempel (logo of naam, optioneel)</h2>
+        <div class="pad"><div class="fields">
+          <div class="bar"><button class="btn" type="button" id="pickStamp">Logo kiezen…</button><span class="hint">PNG, JPG, SVG of iPhone-foto (HEIC); donker = omhoog</span></div>
+          <input type="file" id="stampFile" accept="image/*,.heic,.heif,.svg" hidden>
+          <div class="bar"><input type="text" id="stampText" placeholder="of typ een naam…" style="flex:1;min-width:0;font-size:1rem;padding:7px 10px;border:1px solid var(--line);border-radius:10px"><button class="btn" type="button" id="useText">Gebruik</button></div>
+          <div id="stampBox" hidden>
+            <div class="bar"><img id="stampPrev" class="stampPrev" alt="stempel"><button class="btn" type="button" id="stampOff">Stempel weg</button></div>
+            <div style="margin-top:8px"><span class="lab" style="display:block;margin-bottom:4px">Plek</span><div class="seg" id="place">
+              <button type="button" data-p="wrap" class="on">Rondom</button><button type="button" data-p="front">Voorkant</button><button type="button" data-p="back">Achterkant</button><button type="button" data-p="left">Links</button><button type="button" data-p="right">Rechts</button><button type="button" data-p="top">Bovenop</button></div></div>
+            <label style="margin-top:8px"><span class="lab">Breedte <b id="stWV"></b></span><input type="range" id="stW" min="10" max="200" step="1" value="60"></label>
+            <label><span class="lab">Hoogte op het model <b id="stHV"></b></span><input type="range" id="stH" min="0" max="100" step="1" value="50"></label>
+            <label><span class="lab">Opzij schuiven <b id="stSV"></b></span><input type="range" id="stS" min="-100" max="100" step="1" value="0"></label>
+            <label><span class="lab">Stempel-diepte <b id="stDV"></b></span><input type="range" id="stD" min="0.2" max="3" step="0.05" value="1"></label>
+            <label class="row"><input type="checkbox" id="stInv"> Omkeren (licht = omhoog)</label>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>5. Voorbeeld in 3D</h2>
+        <div class="viewer" id="viewer"><span class="busy" id="busy">rekenen…</span><span class="vhint">Slepen = draaien · scrollen = zoomen · rechts slepen = schuiven</span></div>
+        <div class="stats" id="stats">Laden…</div>
+      </div>
+      <div class="card">
+        <h2>6. Downloaden voor de Snapmaker U1</h2>
+        <div class="pad">
+          <div class="bar"><button class="btn primary" type="button" id="dl3mf" disabled>⬇ 3MF</button><button class="btn" type="button" id="dlstl" disabled>⬇ STL</button></div>
+          <p class="status" id="status"></p>
+          <ul class="help">
+            <li>Open het bestand in <b>Snapmaker Orca</b> en slice zoals altijd.</li>
+            <li>Laaghoogte: neem hem <b>kleiner dan de diepte</b> (bij 0,6 mm diepte bijv. 0,12–0,16 mm), anders zie je het patroon nauwelijks.</li>
+            <li>Onder ca. <b>0,4 mm diepte</b> valt veel textuur weg; 0,5–1 mm werkt meestal goed.</li>
+            <li>Met “Onderkant glad laten” blijft de onderkant vlak, dus het model ligt goed op het bed.</li>
+          </ul>
+        </div>
+      </div>
+      <footer>Tech demo 24 · rekenwerk in je browser (three.js, fflate, heic2any). Textuurplaatjes en het idee komen van <a href="https://github.com/CNCKitchen/stlTexturizer" target="_blank" rel="noopener">BumpMesh / stlTexturizer</a> door CNC Kitchen (Stefan Hermann), AGPL-3.0. Deze demo is ook AGPL-3.0: <a href="https://github.com/rakrum/tech-demos/tree/main/24-textuur" target="_blank" rel="noopener">broncode</a> · <a href="LICENSE-BumpMesh-AGPL-3.0.txt">licentie</a>.</footer>
+    </div>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
