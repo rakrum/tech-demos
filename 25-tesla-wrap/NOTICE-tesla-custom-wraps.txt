@@ -1,0 +1,29 @@
+Bron van de sjablonen en de voorbeeldafbeelding
+===============================================
+
+Deze demo gebruikt de sjablonen (template.png) en de afbeelding van de auto
+(vehicle_image.png) uit de openbare repository van Tesla:
+
+  https://github.com/teslamotors/custom-wraps
+  vaste versie (commit): 86c7d31454caf0f20af6f6af105f577643f13bce  (22 juli 2026)
+
+Gebruikte mappen: modely, modely-2025-base, modely-2025-premium,
+modely-2025-performance, modely-l.
+
+Licentie: die repository bevat GEEN licentiebestand en GitHub toont geen
+licentie (gecontroleerd op 9 december 2026). Tesla geeft de sjablonen uit om er
+eigen wraps mee te maken (zie de README van die repo). Omdat er geen licentie
+is waaronder we ze zouden mogen verspreiden, staan de bestanden NIET in deze
+repository. De pagina laadt ze bij het openen live van jsDelivr
+(cdn.jsdelivr.net/gh/teslamotors/custom-wraps@86c7d31...) en als reserve van
+raw.githubusercontent.com. De bestanden blijven van Tesla.
+
+Deze demo is niet van, niet goedgekeurd door en niet verbonden aan Tesla.
+"Tesla" en "Model Y" zijn merken van Tesla, Inc. Er zit geen merklogo in de demo.
+
+Overige bibliotheken en lettertypen (van jsDelivr, niet meegeleverd)
+===================================================================
+opentype.js 1.3.4 (MIT) · imagetracer.js 1.2.6 (Unlicense) · clipper-lib 6.4.2
+(Boost Software License 1.0) · upng-js 2.1.0 en pako (MIT) · heic2any 0.0.4 (MIT)
+Fontsource-lettertypen: Bebas Neue, Oswald, Anton, Roboto, Orbitron, Permanent
+Marker, Lobster, Pacifico (SIL Open Font License 1.1).
