@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Foto naar 3D-figuur · Tech demo 26</title>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+      "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js",
+      "@gradio/client": "https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/browser.js",
+      "manifold-3d": "https://cdn.jsdelivr.net/npm/manifold-3d@3.5.4/manifold.js"
+  } }
+  </script>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2333; --muted:#5d6577; --accent:#4f6bff; --line:#e3e6ef; --err:#c0392b; --ok:#1e8e4e; --warn:#a15c00; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    main { max-width:1180px; margin:0 auto; padding:24px 16px 48px; }
+    h1 { font-size:1.6rem; margin:0 0 4px; }
+    h2 { font-size:1.05rem; margin:0; padding:12px 14px; border-bottom:1px solid var(--line); }
+    .sub { color:var(--muted); margin:0 0 16px; line-height:1.45; }
+    .layout { display:grid; grid-template-columns:minmax(300px,380px) 1fr; gap:16px; align-items:start; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 2px 10px rgba(20,30,60,.05); margin-bottom:16px; }
+    .pad { padding:12px 14px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .fields { display:grid; gap:10px; font-size:.92rem; }
+    .fields label { display:flex; flex-direction:column; gap:4px; }
+    label.row { flex-direction:row !important; align-items:center; gap:8px; }
+    input[type=range] { width:100%; accent-color:var(--accent); }
+    input[type=checkbox] { accent-color:var(--accent); }
+    input[type=number], select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:8px; width:100%; background:#fff; color:var(--ink); }
+    .hint { color:var(--muted); font-size:.82rem; line-height:1.4; }
+    .btn { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:8px 12px; font-size:.92rem; cursor:pointer; text-decoration:none; }
+    .btn:hover:not(:disabled) { border-color:var(--accent); }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn.small { padding:5px 9px; font-size:.84rem; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    input[type=file] { display:none; }
+    .seg { display:flex; flex-wrap:wrap; gap:6px; }
+    .seg button { border:1px solid var(--line); background:#fff; padding:6px 10px; font-size:.88rem; cursor:pointer; color:var(--ink); border-radius:10px; }
+    .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .drop { border:2px dashed var(--line); border-radius:12px; padding:10px; text-align:center; color:var(--muted); font-size:.88rem; margin-top:8px; }
+    .drop.drag { border-color:var(--accent); background:rgba(79,107,255,.06); color:var(--accent); }
+    .thumbs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+    .thumbs figure { margin:0; }
+    .thumbs figcaption { font-size:.78rem; color:var(--muted); margin-top:3px; text-align:center; }
+    .thumbs .ph { aspect-ratio:1; border-radius:10px; border:1px solid var(--line); background:#eef0f6; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:.8rem; overflow:hidden; }
+    .thumbs img { width:100%; height:100%; object-fit:contain; display:block; }
+    .checker { background-color:#fff; background-image:linear-gradient(45deg,#e6e8ef 25%,transparent 25%),linear-gradient(-45deg,#e6e8ef 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e6e8ef 75%),linear-gradient(-45deg,transparent 75%,#e6e8ef 75%); background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; }
+    .status { font-size:.9rem; color:var(--muted); margin:8px 0 0; min-height:1.2em; line-height:1.45; }
+    .status.err { color:var(--err); }
+    .status.ok { color:var(--ok); }
+    .status.warn { color:var(--warn); }
+    .progress { height:6px; border-radius:6px; background:#e9ebf2; overflow:hidden; margin-top:8px; }
+    .progress > div { height:100%; width:0; background:var(--accent); transition:width .3s; }
+    .progress.indet > div { width:30%; animation:indet 1.4s infinite ease-in-out; }
+    @keyframes indet { 0% { transform:translateX(-100%); } 100% { transform:translateX(340%); } }
+    ul.spaces { list-style:none; margin:0; padding:0; display:grid; gap:6px; font-size:.86rem; }
+    ul.spaces li { display:grid; grid-template-columns:auto 1fr; gap:2px 8px; align-items:start; padding:7px 9px; border:1px solid var(--line); border-radius:10px; }
+    ul.spaces .dot { width:10px; height:10px; border-radius:50%; background:#c7cbd6; margin-top:5px; }
+    ul.spaces .dot.ok { background:var(--ok); } ul.spaces .dot.warn { background:#e0a020; } ul.spaces .dot.err { background:var(--err); }
+    ul.spaces .nm { font-weight:600; }
+    ul.spaces .st { grid-column:2; color:var(--muted); font-size:.8rem; line-height:1.35; }
+    .viewer { position:relative; background:linear-gradient(#eef1f8,#dfe3ee); }
+    #view { width:100%; height:560px; display:block; touch-action:none; }
+    .vbar { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:.88rem; }
+    .vempty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:.95rem; text-align:center; padding:20px; pointer-events:none; }
+    .stats { color:var(--muted); font-size:.85rem; line-height:1.5; }
+    ol.steps, ul.help { color:var(--muted); font-size:.9rem; padding-left:20px; margin:6px 0 0; line-height:1.5; }
+    footer { margin-top:8px; font-size:.8rem; color:var(--muted); line-height:1.5; }
+    a { color:var(--accent); }
+    @media (max-width:900px) { .layout { grid-template-columns:1fr; } #view { height:420px; } }
+  </style>
+</head>
+<body>
+<!-- NovoCrafts-menu terugknop -->
+<style id="nc-back-css">#nc-back{position:fixed;left:12px;bottom:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;background:#4B1D78;color:#fff;border:2px solid #FF6A00;font:600 13px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-decoration:none;letter-spacing:.01em;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.92;-webkit-tap-highlight-color:transparent}#nc-back:hover,#nc-back:focus-visible{background:#FF6A00;opacity:1;outline:none}@media print{#nc-back{display:none}}body::after{content:"";display:block;height:52px}</style>
+<a id="nc-back" href="https://novocrafts-demos.vercel.app/" target="_self" title="Terug naar het NovoCrafts-menu met alle tech-demo's" aria-label="Terug naar het NovoCrafts-menu">← NovoCrafts-menu</a>
+<main>
+  <h1>Foto naar 3D-figuur</h1>
+  <p class="sub">Maak van één foto een compleet 3D-model met een gratis AI-model op Hugging Face, bekijk het live in 3D en download een waterdichte, printklare STL of 3MF voor de Snapmaker U1, met een platte voet of een ronde sokkel. De achtergrond haalt je browser zelf weg; alleen de uitgeknipte foto gaat naar de gratis Hugging Face-Space.</p>
+
+  <div class="layout">
+    <div>
+      <div class="card">
+        <h2>1 · Je foto</h2>
+        <div class="pad">
+          <div class="bar">
+            <button class="btn primary" id="pick">📷 Foto kiezen</button>
+            <button class="btn" id="sample">🦉 Voorbeeldfoto</button>
+            <input type="file" id="file" accept="image/*,.heic,.heif,.HEIC,.HEIF">
+          </div>
+          <div class="drop" id="drop">…of sleep een foto hierheen (JPG, PNG, WEBP of iPhone-HEIC)</div>
+          <label class="row hint" style="margin-top:8px"><input type="checkbox" id="cutout" checked> Achtergrond in mijn browser weghalen (anders doet de Space het)</label>
+          <div class="thumbs">
+            <figure><div class="ph" id="origBox">Nog geen foto</div><figcaption>Origineel</figcaption></figure>
+            <figure><div class="ph checker" id="cutBox">Uitsnede</div><figcaption>Zonder achtergrond</figcaption></figure>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2 · 3D-model maken</h2>
+        <div class="pad fields">
+          <label>AI-model
+            <select id="engine">
+              <option value="auto">Automatisch (BLIP-3D, anders TRELLIS.2, anders TRELLIS)</option>
+              <option value="blip">BLIP-3D (Salesforce, alleen niet-commercieel)</option>
+              <option value="trellis2">TRELLIS.2 (Microsoft)</option>
+              <option value="trellis2b">TRELLIS.2 (kopie van cpuai)</option>
+              <option value="trellis">TRELLIS (Microsoft, community-Space)</option>
+            </select>
+          </label>
+          <div class="bar">
+            <button class="btn primary" id="go" disabled>✨ Maak 3D-model</button>
+            <button class="btn" id="cancel" hidden>Stoppen</button>
+          </div>
+          <div class="progress" id="prog" hidden><div></div></div>
+          <p class="status" id="status">Kies een foto of klik op <b>Voorbeeldfoto</b>.</p>
+          <ul class="spaces" id="spaces"></ul>
+          <div class="hint">Lukt het niet (wachtrij of gratis GPU-tijd op)? Maak het model dan zelf op een Space via de link hierboven, download de GLB en laad hem hier:
+            <div class="bar" style="margin-top:6px">
+              <button class="btn small" id="pickGlb">📦 Eigen GLB laden</button>
+              <button class="btn small" id="sampleGlb">🦉 Voorbeeldresultaat laden</button>
+              <input type="file" id="glbFile" accept=".glb,model/gltf-binary">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3 · Printversie</h2>
+        <div class="pad fields">
+          <label>Hoogte van de figuur: <b><span id="hVal">80</span> mm</b> (zonder voet)
+            <input type="range" id="height" min="20" max="250" step="5" value="80">
+          </label>
+          <div>
+            <div class="hint" style="margin-bottom:4px">Voet</div>
+            <div class="seg" id="baseSeg">
+              <button data-v="plaat">Platte voet</button>
+              <button data-v="sokkel" class="on">Ronde sokkel</button>
+              <button data-v="geen">Geen voet</button>
+            </div>
+          </div>
+          <label>Detail
+            <select id="detail">
+              <option value="120">Snel (grover)</option>
+              <option value="170" selected>Normaal</option>
+              <option value="230">Fijn (langzamer)</option>
+            </select>
+          </label>
+          <label>Draaien op de voet: <b><span id="rotVal">0</span>°</b>
+            <input type="range" id="rot" min="-180" max="180" step="15" value="0">
+          </label>
+          <div class="bar">
+            <button class="btn primary" id="dlStl" disabled>⬇ STL</button>
+            <button class="btn primary" id="dl3mf" disabled>⬇ 3MF (figuur + voet apart)</button>
+          </div>
+          <p class="status" id="printStatus"></p>
+          <div class="stats" id="stats"></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Live 3D-voorbeeld</h2>
+        <div class="viewer">
+          <canvas id="view"></canvas>
+          <div class="vempty" id="vempty">Hier verschijnt je 3D-model.<br>Slepen = draaien, scrollen = zoomen.</div>
+        </div>
+        <div class="vbar">
+          <div class="seg" id="viewSeg">
+            <button data-v="color" class="on">AI-model (kleur)</button>
+            <button data-v="print">Printversie</button>
+          </div>
+          <span class="hint">Het raster is het bed van de Snapmaker U1 (270 × 270 mm), vakjes van 10 mm.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Zo werkt het</h2>
+        <div class="pad">
+          <ol class="steps">
+            <li>Kies een foto van één onderwerp, liefst helemaal in beeld en goed belicht (een beeldje, knuffel, huisdier, speelgoed).</li>
+            <li>Je browser knipt het onderwerp uit (BiRefNet of ormbg, eenmalig ongeveer 45–100 MB downloaden).</li>
+            <li>De uitsnede gaat naar een gratis Hugging Face-Space die er een 3D-model van maakt (ongeveer een halve tot een paar minuten).</li>
+            <li>Je browser maakt er een dichte, massieve vorm van (voxels + marching cubes), controleert hem met Manifold en zet hem op een voet.</li>
+            <li>Download de <b>3MF</b> voor de Snapmaker U1: de figuur en de voet zijn twee lichamen in één object, zodat je ze elk een eigen kleur of kop kunt geven. Daarna verven met Posca of acryl.</li>
+          </ol>
+          <ul class="help">
+            <li><b>Gratis GPU-tijd:</b> de Spaces draaien op ZeroGPU. Zonder account heb je maar een paar minuten GPU per dag (ongeveer één tot een paar modellen). Is die op, dan zie je dat hier; morgen kan het weer.</li>
+            <li><b>BLIP-3D</b> vraagt per model meer GPU-tijd dan zonder Hugging Face PRO mag, en <b>Microsofts eigen TRELLIS.2</b>-Space ook. De demo probeert ze wel eerst en valt dan vanzelf terug op een Space die wél werkt.</li>
+            <li>Hol of heel dun? De printversie is altijd massief en dicht; dunne stukjes (staartjes, voelsprieten) kunnen dikker worden of verdwijnen. Kies dan <b>Fijn</b>.</li>
+          </ul>
+        </div>
+      </div>
+      <footer>Tech demo 26 · AI-modellen: <a href="https://github.com/SalesforceAIResearch/BLIP-3D" target="_blank" rel="noopener">BLIP-3D</a> (Salesforce AI Research, CC BY-NC 4.0: alleen niet-commercieel), <a href="https://github.com/microsoft/TRELLIS.2" target="_blank" rel="noopener">TRELLIS.2</a> en <a href="https://github.com/microsoft/TRELLIS" target="_blank" rel="noopener">TRELLIS</a> (Microsoft, MIT), via gratis Hugging Face-Spaces en <a href="https://www.gradio.app/guides/getting-started-with-the-js-client" target="_blank" rel="noopener">@gradio/client</a>. In je browser: transformers.js (BiRefNet lite / ormbg), three.js, manifold-3d, fflate, heic2any. De voorbeeldfoto is met AI gemaakt.</footer>
+    </div>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
