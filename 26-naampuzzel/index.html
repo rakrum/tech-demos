@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Naampuzzel-maker · Tech demo 26</title>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  } }
+  </script>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2333; --muted:#5d6577; --accent:#4f6bff; --line:#e3e6ef; --err:#c0392b; --ok:#1e8e4e; --warn:#a15c00; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    main { max-width:1180px; margin:0 auto; padding:24px 16px 48px; }
+    h1 { font-size:1.6rem; margin:0 0 4px; }
+    h2 { font-size:1.05rem; margin:0; padding:12px 14px; border-bottom:1px solid var(--line); }
+    .sub { color:var(--muted); margin:0 0 16px; line-height:1.45; }
+    .layout { display:grid; grid-template-columns:minmax(290px,390px) 1fr; gap:16px; align-items:start; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 2px 10px rgba(20,30,60,.05); margin-bottom:16px; }
+    .pad { padding:12px 14px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .fields { display:grid; gap:11px; font-size:.92rem; }
+    .fields label { display:flex; flex-direction:column; gap:4px; }
+    .fields label.row, label.row { flex-direction:row; align-items:center; gap:8px; }
+    .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .val { color:var(--muted); font-variant-numeric:tabular-nums; }
+    input[type=range] { width:100%; accent-color:var(--accent); }
+    input[type=checkbox] { accent-color:var(--accent); }
+    input[type=text], input[type=number], select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:8px; width:100%; background:#fff; color:var(--ink); }
+    #name { font-size:1.3rem; font-weight:700; letter-spacing:.06em; }
+    .hint { color:var(--muted); font-size:.82rem; line-height:1.4; }
+    .btn { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:8px 12px; font-size:.92rem; cursor:pointer; }
+    .btn:hover:not(:disabled) { border-color:var(--accent); }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .seg { display:flex; flex-wrap:wrap; gap:6px; }
+    .seg button { border:1px solid var(--line); background:#fff; padding:6px 10px; font-size:.88rem; cursor:pointer; color:var(--ink); border-radius:10px; }
+    .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+    details { border-top:1px solid var(--line); padding-top:8px; }
+    summary { cursor:pointer; font-weight:600; font-size:.92rem; }
+    .status { font-size:.9rem; color:var(--muted); margin:8px 0 0; min-height:1.2em; line-height:1.45; }
+    .status.err { color:var(--err); }
+    .status.ok b { color:var(--ok); }
+    .warns { margin:8px 0 0; padding-left:18px; font-size:.86rem; color:var(--warn); line-height:1.4; }
+    .viewer { position:relative; height:min(60vh,520px); background:linear-gradient(#f6f0ff,#e4dcf3); }
+    .viewer canvas { display:block; width:100%; height:100%; touch-action:none; }
+    .viewer .vhint { position:absolute; left:10px; bottom:8px; font-size:.78rem; color:var(--muted); pointer-events:none; }
+    .viewer .busy { position:absolute; right:10px; top:8px; font-size:.8rem; color:var(--muted); display:none; }
+    .info { font-size:.9rem; color:var(--muted); padding:10px 14px; border-top:1px solid var(--line); min-height:1.2em; line-height:1.5; }
+    .parts { display:flex; flex-wrap:wrap; gap:6px; font-size:.85rem; }
+    .chip { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); border-radius:999px; padding:3px 9px; background:#fff; }
+    .dot { display:inline-block; width:11px; height:11px; border-radius:50%; border:1px solid rgba(0,0,0,.2); }
+    #svgprev { display:block; width:100%; height:auto; max-height:300px; background:#fff; border-radius:8px; margin-top:10px; border:1px solid var(--line); }
+    ul.help { color:var(--muted); font-size:.9rem; padding-left:18px; margin:8px 0 0; line-height:1.45; }
+    footer { margin-top:8px; font-size:.8rem; color:var(--muted); line-height:1.5; }
+    a { color:var(--accent); }
+    @media (max-width:860px) { .layout { grid-template-columns:1fr; } .viewer { height:44vh; min-height:280px; } }
+  </style>
+</head>
+<body>
+<style id="nc-back-css">#nc-back{position:fixed;left:12px;bottom:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;background:#4B1D78;color:#fff;border:2px solid #FF6A00;font:600 13px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-decoration:none;letter-spacing:.01em;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.92;-webkit-tap-highlight-color:transparent}#nc-back:hover,#nc-back:focus-visible{background:#FF6A00;opacity:1;outline:none}@media print{#nc-back{display:none}}body::after{content:"";display:block;height:52px}</style>
+<a id="nc-back" href="https://novocrafts-demos.vercel.app/" target="_self" title="Terug naar het NovoCrafts-menu met alle tech-demo's" aria-label="Terug naar het NovoCrafts-menu">← NovoCrafts-menu</a>
+<main>
+  <h1>Naampuzzel-maker</h1>
+  <p class="sub">Typ een naam en krijg een plank met een vakje per letter en losse letters die er met een beetje speling in passen. Download een kleuren-3MF voor de Snapmaker U1, STL's en een SVG op ware grootte om hem uit hout of acryl te snijden op de xTool C1 of O1. Alles gebeurt in je browser; er wordt niets geüpload.</p>
+  <div class="layout">
+    <div>
+      <div class="card">
+        <h2>1 · Naam en lettertype</h2>
+        <div class="pad fields">
+          <label>Naam (maximaal 12 tekens)
+            <input id="name" type="text" value="NOVA" maxlength="12" autocomplete="off" spellcheck="false" aria-label="Naam">
+          </label>
+          <label>Lettertype
+            <select id="font">
+              <option value="LilitaOne-Regular.ttf">Lilita One (dik en vrolijk)</option>
+              <option value="TitanOne-Regular.ttf">Titan One (extra dik, rond)</option>
+              <option value="PaytoneOne-Regular.ttf">Paytone One (dik, vriendelijk)</option>
+              <option value="Sniglet-ExtraBold.ttf">Sniglet (rond, speels)</option>
+            </select>
+          </label>
+          <label class="row"><input id="upper" type="checkbox" checked> Alles in HOOFDLETTERS</label>
+          <div class="hint">Werkt met A–Z, cijfers, spatie, streepje en Nederlandse letters zoals é, ë, ï, ö en ü.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>2 · Maten</h2>
+        <div class="pad fields">
+          <label><span>Letterhoogte (hoofdletter): <span class="val" id="vCapH"></span></span>
+            <input id="capH" type="range" min="15" max="80" step="1" value="40"></label>
+          <label><span>Dikte van de letters: <span class="val" id="vDepth"></span></span>
+            <input id="depth" type="range" min="3" max="15" step="0.5" value="6"></label>
+          <label><span>Dikte van de bodem: <span class="val" id="vFloor"></span></span>
+            <input id="floor" type="range" min="1" max="5" step="0.2" value="2"></label>
+          <label><span>Rand rond de vakjes: <span class="val" id="vMargin"></span></span>
+            <input id="margin" type="range" min="2" max="15" step="0.5" value="5"></label>
+          <label><span>Speling rond elke letter: <span class="val" id="vClr"></span></span>
+            <input id="clr" type="range" min="0" max="0.8" step="0.05" value="0.3"></label>
+          <div class="hint">0,3 mm past voor een gewone FDM-printer. Voor lasersnijden is 0,05–0,15 mm genoeg (de straal zelf is al ongeveer 0,1–0,2 mm breed).</div>
+          <label class="row"><input id="finger" type="checkbox" checked> Vingergat onder elke letter</label>
+          <label><span>Doorsnede vingergat (hoogstens): <span class="val" id="vFingerD"></span></span>
+            <input id="fingerD" type="range" min="4" max="16" step="0.5" value="10"></label>
+          <label>Letters met een gat erin (A, B, D, O, P, R, Q)
+            <select id="island">
+              <option value="1">Eilandje blijft in het vakje staan</option>
+              <option value="0">Vakje zonder eilandje (de bodem blijft zichtbaar)</option>
+            </select>
+          </label>
+          <details><summary>Meer instellingen</summary>
+            <div class="fields" style="margin-top:10px">
+              <label><span>Maximale breedte van de plank: <span class="val" id="vMaxW"></span></span>
+                <input id="maxW" type="range" min="80" max="260" step="5" value="240"></label>
+              <label><span>Wand tussen twee vakjes: <span class="val" id="vWall"></span></span>
+                <input id="wall" type="range" min="1" max="6" step="0.2" value="2"></label>
+              <label><span>Afronding hoeken plank: <span class="val" id="vCorner"></span></span>
+                <input id="corner" type="range" min="0" max="12" step="0.5" value="4"></label>
+              <label class="row"><input id="labels" type="checkbox" checked> Cijfers bij vakjes en letters in de SVG</label>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="card">
+        <h2>3 · Downloaden</h2>
+        <div class="pad">
+          <div class="bar">
+            <button class="btn primary" id="dl3mf" disabled>3MF voor de U1</button>
+            <button class="btn" id="dlStl" disabled>STL (alles)</button>
+            <button class="btn" id="dlZip" disabled>STL's per onderdeel (zip)</button>
+            <button class="btn" id="dlSvg" disabled>SVG voor de xTool</button>
+          </div>
+          <p class="hint" style="margin:8px 0 0">De 3MF heeft de plank (kop 1) en elke letter als apart onderdeel met een naam (kop 2, 3 en 4 om en om), midden op het bed van 270 × 270 mm. De SVG staat op ware grootte in mm: rode lijnen snijden, blauwe cijfers zijn alleen labels.</p>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Voorbeeld in 3D</h2>
+        <div class="viewer" id="viewer"><canvas id="cv"></canvas><div class="busy" id="busy">Even rekenen…</div><div class="vhint">Slepen = draaien · scrollen = in- en uitzoomen</div></div>
+        <div class="pad bar">
+          <div class="seg" id="views">
+            <button data-v="dicht" class="on">Samengebouwd</button>
+            <button data-v="uit">Uit elkaar</button>
+            <button data-v="plaat">Zoals geprint</button>
+          </div>
+        </div>
+        <div class="info" id="info">De demo wordt geladen…</div>
+      </div>
+      <div class="card">
+        <h2>Onderdelen en controle</h2>
+        <div class="pad">
+          <div class="parts" id="parts"></div>
+          <ul class="warns" id="warns" hidden></ul>
+          <p class="status" id="status" role="status" aria-live="polite">Laden…</p>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Snijbestand voor de xTool (voorbeeld)</h2>
+        <div class="pad">
+          <div id="svgwrap"></div>
+          <ul class="help">
+            <li><b>Bovenlaag:</b> buitenrand en vakjes. <b>Onderlaag:</b> buitenrand en vingergaten. Lijm de bovenlaag op de onderlaag. Eilandjes in A, B, O enz. vallen los uit de bovenlaag: lijm ze op hun plek op de onderlaag.</li>
+            <li>De letters snijd je uit hetzelfde hout of acryl als de bovenlaag (zelfde dikte, de bodem mag dunner zijn).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer>
+    Idee en opzet: <a href="https://github.com/okkays/name-puzzle">name-puzzle</a> van Kevin Kays (MIT-licentie): een plank met een vakje per letter en losse letters met speling. De code van deze demo is nieuw. 3D-rekenwerk: <a href="https://github.com/elalish/manifold">Manifold</a> (Apache-2.0). Letters: <a href="https://github.com/opentypejs/opentype.js">opentype.js</a> (MIT). 3D-weergave: <a href="https://threejs.org">three.js</a> (MIT). Lettertypen (SIL Open Font License, meegeleverd in de map <code>fonts</code>): Lilita One, Titan One, Paytone One en Sniglet. De bibliotheken worden via jsDelivr geladen; je naam blijft in je browser.
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
